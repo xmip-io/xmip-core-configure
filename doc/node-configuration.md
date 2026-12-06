@@ -1,7 +1,5 @@
 # The node configuration document
 
-Moved here from the estate root on 2026-09-12 (ADR-0020 clause 3: the document lives where its subject lives).
-
 A node's document is written once for the whole cluster, in its
 `cluster.xmip`, and sliced to each node as it is deployed: every section below
 is written there at the top for every node, or under `[nodes.<name>]` for
@@ -16,13 +14,13 @@ slice that ran, kept beside its pin in its data directory, and tries the
 slice again at its next start (ADR-0031, amendment 2026-11-12):
 `<node>/configuration` says which slice runs and why the other did not.
 
-
-A Work Process passes through four things, kept apart here because only
-two of them are built:
+A Work Process passes through four things, kept apart here because each is
+a different act:
 
 1. **Declaration** — `[[work_processes]]` in this document, or an Xmip
-   Application's Work Process bound by it: its name, whether it starts, its
-   execution style and the Modules it needs. No repository is created.
+   Application's Work Process bound by it: its name, whether it starts, the
+   Modules and Extensions it needs and the compiled unit that is its flow.
+   No repository is created.
 2. **Compilation** — what a developer designs in VS Code is compiled at
    design time into a native Module the node loads; the node never
    interprets a design (ADR-0066).
@@ -42,9 +40,9 @@ and `unit` is opened from that module's library as the node starts, and the
 node's Work Process step takes a turn of its Instance for each Message bound
 for it.
 
-### What a Work Process is made of
+## What a node's flow is made of
 
-From `module/platform/configure/src/lib.rs`:
+From `module/platform/configure/src/`:
 
 - **`WorkProcessConfiguration`** — `name`, `start`, `required_modules`,
   `extensions`, and `module`, `unit` and `settings`, the compiled Work Process
@@ -77,7 +75,10 @@ From `module/platform/configure/src/lib.rs`:
   `Set-XmipSecret`, and read as the Location connects (ADR-0019, amendment
   2026-10-29). A Receive Location runs the identity pipeline (identify →
   authenticate → authorize, ADR-0019); a Send Location presents identity
-  (ADR-0033). `settings`, `contract` and `contract_settings`, optional, are
+  (ADR-0033): its own `secret`, or the Party its `party` names, never both,
+  and naming neither, its Send Port's `party`, then its Send Port Group's,
+  then Xmip's own certificate (`presenting.rs`; ADR-0019 clause 3,
+  amendment 2026-12-03). `settings`, `contract` and `contract_settings`, optional, are
   what the Location gives its technologies: *A Location's settings* below.
   `accept`, a Receive Location's alone, is the closed set it authenticates:
   *What a Receive Location accepts* below.
@@ -86,15 +87,15 @@ From `module/platform/configure/src/lib.rs`:
 
 A node's flow is **Receive Location → Work Process → Send Location**, each Location's transport chosen by its address and its contract *module* named.
 
-### Two ways to author it
+## Two ways to author it
 
-1. **The Operation Desktop** — the intended path. Navigate the tree, add a
-   Work Process, set its execution style, add Receive and Send Locations
-   that point at your transport and contract modules. The operator
-   observes, reasons, then tweaks or adds a node.
-2. **The configuration TOML directly** — the same document the Operation
-   Desktop reads and writes. Minimal shape, a node that takes files from
-   one folder and puts them in another:
+1. **The designers** — the VS Code extension and the Operation Desktop's
+   Configure page, each a view over the cluster's file that edits it in
+   place ([`cluster-configuration.md`](cluster-configuration.md), *The
+   designer's views of it*).
+2. **The configuration TOML directly** — the same document the designers
+   read and write. Minimal shape, a node that takes files from one folder
+   and puts them in another:
    ```toml
    # a complete node file
    roles = "executing, storage"        # one machine keeps Xmip Storage itself
@@ -142,7 +143,7 @@ A node's flow is **Receive Location → Work Process → Send Location**, each L
    `test/Example.Test.ps1` at the estate root has the runtime validate every
    block so marked, in this document and every other.
 
-### The key store a node's records are sealed under
+## The key store a node's records are sealed under
 
 A node declaring the `storage` role that lists no Storage node in
 `[storage]` is its own embedded Storage node; only a node with the Storage
@@ -208,7 +209,7 @@ starts, and so is a Storage node whose databases do not open — another
 process holding them among the reasons, and a program built without RocksDB
 or SQLite.
 
-### Where it is operated from: `[operate]`
+## Where it is operated from: `[operate]`
 
 `[operate]` is the node's operate listener (ADR-0067; ADR-0014, amendments
 2026-10-12 and 2026-10-13): where a surface reads the node's publication,
@@ -302,7 +303,7 @@ host acting for a browser is then refused in words. `xmip-service` refuses to st
 bind or whose files cannot be read, as it refuses any node that cannot
 start.
 
-### Where a node's certificates come from: `[provision]`
+## Where a node's certificates come from: `[provision]`
 
 A node's certificates are obtained and renewed by `xmip-core-provision`
 (ADR-0034; ADR-0033, amendment 2026-10-13), one table per purpose
@@ -322,7 +323,7 @@ authority issues.
 [provision.receive]                      # what Parties reach
 source = "xmip-core-provision-acme"
 directory = "https://acme-v02.api.letsencrypt.org/directory"
-names = "partner-gateway.example"        # DNS names, comma-separated
+names = "gateway.example"                # DNS names, comma-separated
 agree_terms = true                       # the authority's terms; false unless said
 challenge = "http-01"                    # or "dns-01"
 challenge_listen = "0.0.0.0:8080"        # any port; public port 80 forwarded here
@@ -403,7 +404,7 @@ starts no provisioner, so a table naming a `source` is refused. It reads
 gap where no route reaches the authority (`xmip certificate --node`,
 `--import`).
 
-### What a node runs by: `[tuning]`
+## What a node runs by: `[tuning]`
 
 Every outward and hardware assumption a node runs by is configured, per
 cluster and per node, under `[tuning]` in `cluster.xmip` and
@@ -442,6 +443,9 @@ pressure_window = "1m"                      # how long pressure lasts before a r
 exhausted_share = 90                        # percent of its most held when Exhausted, 1 to 100
 storage_timeout = "5s"                      # each connect and read to a Storage node
 storage_pass_over = "5s"                    # how long one that did not answer waits its turn
+storage_beat = "100ms"                      # how often a primary says it is there to a standby
+storage_silence = "1s"                      # how long a Storage node waits to hear from another
+storage_kept = 67108864                     # bytes of writes kept for a standby, 1048576 to 68719476736
 storage_wait = "1m"                         # the longest a Storage node holds one node's wait
 storage_unwaited = 16384                    # of what no node waits on, how many a Storage node keeps
 storage_writer_kept = 16777216              # the bytes of what it wrote a Storage node's writer keeps
@@ -578,8 +582,7 @@ connect_retransmissions = 1                 # how often an unanswered SYN goes a
   Ports this node sends are read for unclaimed Messages (`runtime-model.md`
   section 10). A queue another node puts a Message in is read at once, the
   node waiting on its queues in Xmip Storage, so the scan is the bound on
-  one wait and recovery's, finding a claim that lapsed on a node that died
-  (corrected 2026-11-12).
+  one wait and recovery's, finding a claim that lapsed on a node that died.
 - **`work_threads_per_hardware_thread`**: the most threads the node's
   Work pool runs per hardware thread, its idle time `send_idle`'s. It is
   also the most turns the Work Process step holds at once, queued or
@@ -592,15 +595,18 @@ connect_retransmissions = 1                 # how often an unanswered SYN goes a
   Port the node keeps and publishes. Xmip Storage keeps the count and every
   one of them in the Ledger, in each queue's index of failed Messages; a
   surface pages the rest from there, so the node's memory stays bounded
-  however many fail (`runtime-model.md` section 10, corrected 2026-10-16).
+  however many fail (`runtime-model.md` section 10).
 - **`storage_timeout`** and **`storage_pass_over`**: what bounds each
   connect to and read from a Storage node, and how long one that did not
   answer — or said it is a standby — is asked only after the rest
   ([built, in the assembled service](../../../../doc/architecture/estate-map.md#storage-nodes)).
 - **`storage_beat`**, **`storage_silence`** and **`storage_kept`**: on a
   Storage node one of several, how often a primary says it is there to an
-  idle standby (100 ms), how long it waits to hear from another — a
-  standing asked, its primary's next write or beat — and how often a
+  idle standby, and its successor that it is keeping its epoch still as
+  the primary stops in order (100 ms), how long it waits to hear from
+  another — a standing asked, its primary's next write or beat, its
+  successor's word as it hands over, waited for as long as it comes
+  (ADR-0056, amendment 2026-12-05) — and how often a
   primary asks the others what they are (1 s), which is also the least
   time between two rounds of asking them again for a node's certificate
   none of them presented, as one asks to follow (ADR-0056, amendment
@@ -645,10 +651,8 @@ connect_retransmissions = 1                 # how often an unanswered SYN goes a
   each of its threads asking at once — its receive, send and work pools —
   and so does every node of the cluster; 64 in their handshake, since a
   node opens its connections one at a time as its threads need them; and
-  five seconds, a node's own wait on a Storage node (`storage_timeout`).
-  Until 2026-12-02 its listener took every connection on a thread of its
-  own, its handshake unbounded (the outside review of 2026-11-28, on unbounded
-  accepts; ADR-0031, amendment 2026-12-02).
+  five seconds, a node's own wait on a Storage node (`storage_timeout`;
+  ADR-0031, amendment 2026-12-02).
 - **`local_timeout`**: how long a surface's call to the node's local
   endpoint waits — decided by the owner, 2026-10-13: *a local call waits at
   most a set time — `[tuning]`, default 2 s — then says the node did not
@@ -711,7 +715,7 @@ technology reads a Location's settings: an unknown key, a value of the
 wrong kind or outside its bounds is refused at startup phase 3, and by
 `xmip_validate_v1`, in words.
 
-### Where a node reaches Xmip Storage
+## Where a node reaches Xmip Storage
 
 Every node calls Xmip Storage — the nodes declaring the Storage role — for
 all storage, never a database directly; a node without the role finds them
@@ -750,7 +754,7 @@ anchors = "tls/anchors.pem"
   Paths are relative to the configuration file. A node listing Storage
   nodes and naming none of them is refused as it starts, in words.
 
-### Where each data domain is kept: `[runtime]`, `[administration]`, `[audit]`
+## Where each data domain is kept: `[runtime]`, `[administration]`, `[audit]`
 
 Xmip Storage keeps three databases, one to each data domain, and each is a
 table of its own, its `storage` and its `connection` (`src/database.rs`;
@@ -809,7 +813,7 @@ database and its roles, the settings Xmip depends on — is
 `deploy/database/mssql/README.md` and
 `deploy/database/mariadb/README.md` at the estate root.
 
-### A Location's settings
+## A Location's settings
 
 What a transport takes beyond the address — a topic, a timeout, a queue —
 and the contract a Stream is held to, with what that takes, are written on
@@ -861,7 +865,7 @@ amendment 2026-10-05; `runtime-model.md` section 20 has the keys). Not
 read yet: a node refuses to start a Location that names a `contract`
 ([decided, not built](../../../../doc/architecture/estate-map.md#arrival-validation)).
 
-### Compiled units: Prepare, Promote, Demote, Transformation and a flow
+## Compiled units: Prepare, Promote, Demote, Transformation and a flow
 
 Prepare, Promote, Demote, a Transformation and a Work Process's flow are
 compiled units a Module provides, and the configuration refers to them
@@ -973,7 +977,7 @@ transport = "claimed"
 - **Assignment is not configured**: a Work Process's compiled code assigns
   (the owner, 2026-10-22).
 
-### What a Receive Location accepts
+## What a Receive Location accepts
 
 A Receive Location declares the **closed set** it authenticates (ADR-0019
 clause 1): the mechanisms, each by the name its mechanism declares, and,
@@ -1027,7 +1031,8 @@ where absent (ADR-0019, amendment 2026-10-31), so a drop folder writes
 writes `message = "claimed"`. A verdict short of it is refused before any
 policy is asked, and audited. A node that starts one refuses a mechanism no authenticator it
 was built with verifies, and a Party no `[[parties]]` declares. A Send
-Location presents and accepts nothing, so `accept` on one is refused. Where
+Location presents an identity and accepts none, so `accept` on one is
+refused. Where
 the node is built with the `location` policy, each Receive Location it
 starts admits what its `accept` takes, and each Send Location it starts is
 admitted for what reached it (the owner, 2026-10-19); without a policy,
@@ -1053,9 +1058,7 @@ identifier. Their address names the server — FTP's with its directory —
 the endpoint or, for WebDAV, the collection, and their settings where each
 Message goes: SMB's `share`, NFS's `export`, and the object stores'
 `bucket` or `container` with the `prefix` each name is put under, which a
-Receive Location takes from too. Until 2026-12-02 SMB, NFS, WebDAV and the
-object stores wrote every Message under their endpoint's or server's
-address, each over the one before, and FTP and SFTP took no pattern.
+Receive Location takes from too.
 
 ```toml
 [[applications.send_ports]]
@@ -1077,7 +1080,7 @@ issuer and fingerprint — is what the first gate claims as `mutual-tls`. A
 Location saying `tls = true` on a node with no `[provision.receive]` is
 refused as the node starts.
 
-### Binding an Xmip Application
+## Binding an Xmip Application
 
 A node runs the integrations developers design as Xmip Applications
 ([`application.md`](application.md), ADR-0064). The Application holds the
@@ -1126,9 +1129,11 @@ writes it, and the slice gives it to the nodes that bind it
 chooses.
 
 A bound Location has a Location's own shape (`ConfiguredLocation`: `name`,
-`start`, `address` and the optional `secret`, `contract`,
-`settings`, `contract_settings` and `accept`) and one more key, `node`. The binding is the same on every node of the cluster; each node
-takes what names it. From `module/platform/configure/src/binding.rs`:
+`start`, `address` and the optional `secret`, `party`, `contract`,
+`settings`, `contract_settings`, `accept`, `correlation` and the
+attachments `prepare`, `transform`, `promote`, `demote` and `debatch`) and
+one more key, `node`. The binding is the same on every node of the
+cluster; each node takes what names it. From `module/platform/configure/src/binding.rs`:
 
 - **`binding_problems`** checks what a binding says: a name, the section of
   its name held and its design sound, and every bound Location's name, node
@@ -1159,6 +1164,4 @@ desktop editor, the language server, `xmip validate`,
 `Test-XmipNodeConfiguration` — asks the runtime rather than judging for
 itself. The desktop editor saves a half-built document so you can keep work in
 progress, and shows the runtime's verdict on it.
-
----
 

@@ -124,7 +124,7 @@ The smallest cluster that carries a Message: one node keeping Xmip Storage
 itself, a file Receive Location accepting what is dropped in its folder by
 the folder's implied identity, `circumstance`, a Subscription taking every
 such file, and a file Send Location writing each in its directory under the
-name it was dropped under (open problem 33, repaired 2026-10-20). A build
+name it was dropped under. A build
 from the site `personal-computer` carries everything it names.
 
 ```toml
@@ -198,8 +198,8 @@ whatever order the nodes are handed over in, one rotation for each
 requirement, so work requiring more never moves the turn of work requiring
 less; each Work Process to every node present that satisfies it
 (`xcluster::every`), which share its turns through Xmip Storage. Where
-`requires` is absent, a piece of work is placed as before, on any node
-serving its stage. Nothing names a node: which node takes the work is
+`requires` is absent, a piece of work is placed on any node serving its
+stage. Nothing names a node: which node takes the work is
 placement's, and a Subscription filters on what a Message holds, never on
 a node. A Work Process is bound by its name and its node alone:
 
@@ -214,8 +214,8 @@ the requirement, every node considered and the work, and, where the work
 requires Node capabilities, what each node declares:
 
 ```text
-REFUSED: no node satisfies work requiring serving Send; considered <node> (receiving; offline), <another> (storage; offline). Not placed: the Send Port 'To A' of 'Orders'.
-REFUSED: no node satisfies work requiring serving Work Process, approval-module; considered <node> (executing; offline; declares none). Not placed: the Work Process 'Approval' of 'Orders'.
+REFUSED: no node satisfies work requiring serving Send; considered <node> (receiving), <another> (storage). Not placed: the Send Port 'To A' of 'Orders'.
+REFUSED: no node satisfies work requiring serving Work Process, approval-module; considered <node> (executing; declares none). Not placed: the Work Process 'Approval' of 'Orders'.
 ```
 
 `ApplicationSection` (`src/section.rs`) reads a section as the Application
@@ -348,8 +348,8 @@ the paths below are that repository's:
   `[tuning]`, `[runtime]`, `[administration]`, `[audit]`, `[storage]`,
   `[store]`, `[operate]`, `[provision]`), Node (each `[nodes.<name>]`),
   Party, Module, Receive Port, Receive Location, Send Port, Send Location,
-  Send Port Group, Prepare, Promote, Demote, Route, Transformation, Work
-  Process. A list kind finds its entries wherever the file holds them — the
+  Send Port Group, Prepare, Promote, Demote, Route, Transformation,
+  Debatch, Work Process, Correlation. A list kind finds its entries wherever the file holds them — the
   cluster's shared sections, a node's own, a binding, an Application
   section — each with the path an edit names it by, whose it is, and its
   values as TOML writes them (`src/design/field.rs`), and says where a new one may

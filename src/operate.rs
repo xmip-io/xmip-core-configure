@@ -269,7 +269,7 @@ mod tests {
         assert_eq!(admitting.admit, ["CONTOSO\\xmip-operators", "xmip"]);
         assert_eq!(admitting.group, None, "the node's own group");
         let grouped: OperateConfiguration =
-            toml::from_str("admit = [\"ilian\"]\ngroup = \"xmip-operators\"\n").expect("read");
+            toml::from_str("admit = [\"alice\"]\ngroup = \"xmip-operators\"\n").expect("read");
         assert_eq!(grouped.group.as_deref(), Some("xmip-operators"));
         let short: OperateConfiguration =
             toml::from_str("listen = \"x:1\"\ncertificate = \"c\"\n").expect("read");
