@@ -1,8 +1,20 @@
 # xmip-core-configure
 
-Reads and validates declared Xmip configuration and turns it into the typed service configuration consumed by the runtime.
+Reads and validates Xmip's configuration and turns it into the typed
+configuration the runtime runs by. It interprets configuration; it neither
+runs it nor keeps durable state.
 
-It owns configuration interpretation, not runtime execution or durable state.
+The shapes are documented beside the code:
+
+- [`doc/cluster-configuration.md`](doc/cluster-configuration.md): the
+  cluster's one file, `cluster.xmip`, and how it is sliced, signed and
+  placed.
+- [`doc/node-configuration.md`](doc/node-configuration.md): a node's
+  document, section by section.
+- [`doc/application.md`](doc/application.md): the Xmip Application a
+  developer designs.
+
+## A node's document
 
 `XmipConfigurationDocument` is the one model of a node's configuration in
 the estate, read by `parse_toml`. `XmipApplication` is the Xmip Application
@@ -27,37 +39,27 @@ ADR-0031, amendment 2026-10-01; ADR-0024 and ADR-0066, amendments
 they take large Messages, over the node's ceiling (`allow_large_message`,
 off by default; a Location takes them only where its Port does too, and a
 Send Port Group where every Port it holds does — `port.rs`, `binding.rs`;
-ADR-0018, amendment 2026-12-03), and `[tuning]` sizes the node's large
-lane (`large_threads`, `large_chunks_per_thread`) and how load is said
-(`pressure_window`, `exhausted_share`; ADR-0076 clause 2). A Work Process
-names its compiled flow by `module` and `unit`. Each is a problem
-of the Application, refused at startup phase 3, and held in the runtime's
-execution tree. The designer's view of an Application and of the cluster's
-file, and every edit it makes, are xmip-core-operate's `design`, reached by
-the VS Code extension's language server and the Operation Desktop through
-its library (`xmip_operate.h` section 10; ADR-0064, amendment 2026-11-16).
-An operator who
+ADR-0018, amendment 2026-12-03). A Work Process names its compiled flow by
+`module` and `unit`. Each is a problem of the Application, refused at
+startup phase 3, and held in the runtime's execution tree. An operator who
 opens a Subscription is shown its entry as the file says it,
-`subscription_entry`, read from the configuration's text with its layout and
-comments (ADR-0013, amendment 2026-09-30). The shapes are
-in [`doc/node-configuration.md`](doc/node-configuration.md) and
-[`doc/application.md`](doc/application.md).
+`subscription_entry`, read from the configuration's text with its layout
+and comments (ADR-0013, amendment 2026-09-30).
 
 The runtime builds its execution tree from the node's document and what
 `bind` answers, and every surface validates a node's document or a
 cluster's file through the runtime's `xmip_validate_v1`, which reads it
-here and tells the two apart by the `[nodes]` table (`document_kind`); the
-desktop editor is a view
-over the same document and keeps no model of its own. A Location is
-entered by its address alone: `address` has no default, so a document
-without it is refused, and the scheme it is entered with chooses the
-transport — a path or `file://`, `ftp://` or `ftps://`, `sftp://user@host`,
-`http://` or `https://` — read once by `ConfiguredLocation::scheme`
-(ADR-0064, amendment 2026-10-28). A Receive Location, Send Port or Send
-Location starts unless its `start` says `false`, when it is known and not
-started, which every surface shows as `NOT_STARTED`, "not started: the
-configuration says false". A
-Work Process's `required_modules` and `extensions` default to empty (ADR-0031, amendment 2026-09-24).
+here and tells the two apart by the `[nodes]` table (`document_kind`). A
+Location is entered by its address alone: `address` has no default, so a
+document without it is refused, and the scheme it is entered with chooses
+the transport — a path or `file://`, `ftp://` or `ftps://`,
+`sftp://user@host`, `http://` or `https://` — read once by
+`ConfiguredLocation::scheme` (ADR-0064, amendment 2026-10-28). A Receive
+Location, Send Port or Send Location starts unless its `start` says
+`false`, when it is known and not started, which every surface shows as
+`NOT_STARTED`, "not started: the configuration says false". A Work
+Process's `required_modules` and `extensions` default to empty (ADR-0031,
+amendment 2026-09-24).
 
 A Location's `settings` and `contract_settings` tables are held to the
 declaration their technology makes of them (`location_problems`, ADR-0064
@@ -65,13 +67,17 @@ amendment 2026-09-26): unknown, other-side, wrong-kind and missing required
 settings are refused, each naming the technology and the setting. Which
 settings there are is never this crate's — the shape is `xmip-core`'s
 `settings`, each declaration its technology's, and the caller hands over
-the declarations it carries. A Receive Location's `accept` is the closed set
-it authenticates (ADR-0019 clause 1, `Accept`): the mechanisms, and the
-Parties by their `[[parties]]` names, a name none declares a problem the
-binding reports (`party::accepted_problems`); it is refused on a Send
-Location. Each Party is written with its `id`, a UUIDv7 minted once with
-it (`PartyConfiguration::new`, `party::mint`; the designer's `AddEntry`
-mints it for a Party it adds), and each identity with its `mechanism`, its
+the declarations it carries.
+
+## Parties, and what a Location presents
+
+A Receive Location's `accept` is the closed set it authenticates (ADR-0019
+clause 1, `Accept`): the mechanisms, and the Parties by their `[[parties]]`
+names, a name none declares a problem the binding reports
+(`party::accepted_problems`); it is refused on a Send Location. Each Party
+is written with its `id`, a UUIDv7 minted once with it
+(`PartyConfiguration::new`, `party::mint`; the designer's `AddEntry` mints
+it for a Party it adds), and each identity with its `mechanism`, its
 `purpose` — `receive` or `send` — and its `value` (`PartyIdentity`; the
 owner, 2026-10-19), a `send` identity with the `secret` it presents, by
 name; a Party without an id, or with one that is not a UUIDv7 or is
@@ -80,16 +86,24 @@ one, are problems the binding reports in words (`party::problems`). A
 running node builds its Parties from these and resolves a verified
 identity there (ADR-0019, amendment 2026-11-06).
 
+A Send Location presents its own `secret` or the Party its `party` names,
+never both; naming neither, it presents its Send Port's `party`, then its
+Send Port Group's, then Xmip's own certificate. `presenting::presents` is
+the one reading, which the runtime resolves each Send Location by as its
+node starts and every surface shows; Send Ports or Groups reaching one Send
+Location that name different Parties, a Receive Location naming a `party`,
+and a Party that holds no `send` identity are refused in words
+(`presenting::problems`; ADR-0019 clause 3, amendment 2026-12-03).
+
+## What a node keeps of its own
+
 `[store]` names the key store an embedded Storage node's records are
-sealed under and where that keeps its keys, `[service] short_name` the
-cluster's short name every surface shows (`service::short_name`; ADR-0028,
-amendment 2026-11-28), and `[service] data` the node's
-data directory (`store.rs`, ADR-0018 amendments 2026-09-30 and 2026-10-03).
-Every key has a default: the platform's key store at `<data>/key`, `<data>`
-being `../data` from the configuration file. The engines are no node's
-choice — RocksDB for the runtime database (ADR-0015 and ADR-0018,
-amendments 2026-10-01) — and `[store] engine` and `[store] place` are
-refused as unknown keys.
+sealed under and where that keeps its keys (`store.rs`), `[service]
+short_name` the cluster's short name every surface shows
+(`service::short_name`; ADR-0028, amendment 2026-11-28), and `[service]
+data` the node's data directory. The engines are no node's choice, and
+`[store] engine` and `[store] place` are refused as unknown keys; the
+defaults are in [`doc/node-configuration.md`](doc/node-configuration.md).
 
 The files a node keeps of its own are in its default data directory, found
 from the configuration's place alone and never from what a slice says
@@ -109,24 +123,73 @@ section 27), so the .NET surfaces' own documents, the Desktop's preferences
 and the estate's tooling's `cluster.xmip` are read by the reader a node
 reads with; no surface keeps a TOML parser of its own.
 
+`[storage]` (`storage.rs`) lists the Storage nodes a node without the role
+reaches Xmip Storage at, and `[runtime]`, `[administration]` and `[audit]`
+with `[storage.database]` (`database.rs`) say what each data domain is
+kept on; an address without its port, a storage or a connection Xmip
+Storage does not read, a Storage node named twice and one database named
+for two domains are refused in words.
+
+## The cluster's file
+
 A cluster's configuration is one `cluster.xmip`: its shared sections once and
 each node's under `[nodes.<name>]`, and `slice` is the one slicing of it
 into a node's document, the node's value winning (`cluster.rs`; ADR-0031,
-amendment 2026-10-03; [`doc/cluster-configuration.md`](doc/cluster-configuration.md)).
-The file names its cluster: its `[service] cluster_name`, or, where it
-declares none, its `[service] short_name` — one rule, `cluster::cluster_name`,
-which every reader asks, Rust to Rust and the operator surfaces through
-`xmip_cluster_views_v1`'s `cluster`. `slice_named` refuses a slice for
-another name, and a node's slice always carries `cluster_name`.
-Its Xmip Applications are sections of it, `[[xmip_applications]]`
-(`section.rs`, ADR-0064 amendment 2026-10-03), and nowhere else: a binding
-binds the section of its name, and the slice gives a node the sections its
-bindings name. The slice also lists, under the node's `[operate]
-observers`, every node the file declares with the monitoring role, by the
-subject its node certificate carries, `CN=<node>`, so a monitoring node
-reads each member as an Observer — one rule, read from the roles and never
-a name, for every environment that writes a node's configuration
-(`observers.rs`; ADR-0009, amendment 2026-11-13).
+amendment 2026-10-03). The file names its cluster: its `[service]
+cluster_name`, or, where it declares none, its `[service] short_name` — one
+rule, `cluster::cluster_name`, which every reader asks, Rust to Rust and the
+operator surfaces through `xmip_cluster_views_v1`'s `cluster`.
+`slice_named` refuses a slice for another name, and a node's slice always
+carries `cluster_name`. Its Xmip Applications are sections of it,
+`[[xmip_applications]]` (`section.rs`, ADR-0064 amendment 2026-10-03), and
+nowhere else: a binding binds the section of its name, and the slice gives
+a node the sections its bindings name. The slice also lists, under the
+node's `[operate] observers`, every node the file declares with the
+monitoring role, by the subject its node certificate carries, `CN=<node>`,
+so a monitoring node reads each member as an Observer — one rule, read from
+the roles and never a name, for every environment that writes a node's
+configuration (`observers.rs`; ADR-0009, amendment 2026-11-13).
+`parse_toml` refuses a cluster's file, and `document_kind` tells it apart,
+so `xmip_validate_v1` validates it node by node.
+
+A node's top-level `roles` is the role words its cluster's
+`[nodes.<name>] roles` declares, as the slice gives them; their parse is
+`node::NodeRole`'s, and only a node declaring `storage` keeps Xmip Storage
+itself (ADR-0056, amendment 2026-10-20). Its top-level `capabilities` is
+the Node capabilities its `[nodes.<name>] capabilities` declares, read by
+`node::Capability::node_capabilities` (amendment 2026-11-24). A cluster's
+shared top declares neither: the editor's keys (xmip-core-operate's
+`design::keys`) offer `roles` and `capabilities` under a node's own table
+alone. `cluster::nodes`, `roles` and `capabilities` answer the nodes in the
+file's order, read from the document (`document::keys`).
+
+Where an environment writes no bindings by hand, `placed` writes them —
+the one placement the System Tests' run and `xmip-service --slice --bind`
+share (`placed.rs`; ADR-0056, amendment 2026-11-13). Each piece of work
+requires its stage served (`Placed::requirement`, a `node::Requirement`):
+a Receive Location the receive stage, a Send Port the send stage, a Work
+Process the process stage, and the Node capabilities its `requires` names
+(`port::REQUIRES`), matched against what each node present declares
+(`cluster::capabilities`: its roles, read by `node::NodeRole::declared` in
+`cluster::roles`, and its Node capabilities, `online` among them where it
+may reach the internet; ADR-0056, amendment 2026-11-24). A Receive Location
+or Send Port goes to the one node `xcluster::place`'s rotation gives it, in
+the file's order, one rotation for each requirement, a Work Process to
+every node satisfying it (`xcluster::every`), bound as
+`[[applications.work_processes]]` by its name and node; `bind` gives the
+node each it runs as its design's `module`, `unit` and settings, started
+(`Bound::work_processes`). Work no node present satisfies is refused in
+words naming the requirement, every node considered and the work, never
+left unplaced.
+
+The designer's view of an Application and of the cluster's file, and every
+edit it makes, are xmip-core-operate's `design`, reached by the VS Code
+extension's language server and the Operation Desktop through its library
+(`xmip_operate.h` section 10; ADR-0064, amendment 2026-11-16); the desktop
+editor is a view over the same document and keeps no model of its own.
+
+## Compiled units
+
 Prepare, Promote, Demote and Transformation are calls to compiled units
 (ADR-0066, amendment 2026-10-22; `step.rs`, `modules.rs`): a Module's
 manifest declares its units (`abi::ModuleUnit`: a name, a capability, the
@@ -135,64 +198,23 @@ its settings), `[[preparation_steps]]`, `[[promotions]]`, `[[demotions]]`,
 `[[transformations]]` and `[[debatches]]` — in a node's document and in an
 Application — call one each with settings, and a Port or Location attaches
 calls by name, `prepare`, `transform`, `promote` and `debatch` on receive
-and `demote` on send (ADR-0066, amendment 2026-10-27).
+and `demote` on send (ADR-0066, amendment 2026-10-27). The standard module,
+`xmip`, is known here without a `[[modules]]` entry (`standard.rs`).
 `step::problems` refuses, in words, a module or unit not declared offline,
 a module or unit nobody declares, a unit of another capability, settings
 its unit's declaration refuses, an attachment naming nothing, and a unit
 attached at a stage it does not serve; `step::unrun` is what a node refuses
-to start, since running a unit is decided, not built.
-`parse_toml` refuses a cluster's file, and `document_kind` tells it apart,
-so `xmip_validate_v1` validates it node by node. `[tuning]` holds every
-outward and hardware assumption a node runs by; its keys, bounds and
-defaults are the runtime's declaration (`tuning::TUNING`). With the
-`test-support` feature, `fixture::test_cluster` reads the Reference
-Environment, `test/core/system-test/configuration/Xmip-reference-environment.xmip`:
-the one place a test takes a cluster's or a node's name from. A test of two
+to start, since running a unit attached to a Port or Location is decided,
+not built.
+
+## Tuning and the test cluster
+
+`[tuning]` holds every outward and hardware assumption a node runs by; its
+keys, bounds and defaults are the runtime's declaration (`tuning::TUNING`).
+With the `test-support` feature, `fixture::test_cluster` reads the
+Reference Environment,
+`test/core/system-test/configuration/Xmip-reference-environment.xmip`: the
+one place a test takes a cluster's or a node's name from. A test of two
 clusters takes the second's name from `TestCluster::other`, derived from the
 Reference Environment's name, with no file kept for it, and a test finds a
 node by its declared role, capability or place, never by a written name.
-
-Where an environment writes no bindings by hand, `placed` writes them —
-the one placement the System Tests' run and `xmip-service --slice --bind`
-share (`placed.rs`; ADR-0056, amendment 2026-11-13;
-[`doc/cluster-configuration.md`](doc/cluster-configuration.md)). Each
-piece of work requires its stage served (`Placed::requirement`, a
-`node::Requirement`): a Receive Location the receive stage, a Send Port
-the send stage, a Work Process the process stage, and the Node
-capabilities its `requires` names (`port::REQUIRES`), matched against what
-each node present declares (`cluster::capabilities`: its roles, read by
-`node::NodeRole::declared` in `cluster::roles`, and its Node capabilities,
-its own `capabilities`, `online` among them where it may reach the
-internet; ADR-0056, amendment 2026-11-24). A Receive Location or Send Port
-goes to the one node `xcluster::place`'s rotation gives it, in the file's
-order, one rotation for each requirement, a Work Process to every node
-satisfying it (`xcluster::every`), bound as
-`[[applications.work_processes]]` by its name and node; `bind` gives the
-node each it runs as its design's `module`, `unit` and settings, started
-(`Bound::work_processes`). Work no node present satisfies is refused in
-words naming the requirement, every node considered and the work, never
-left unplaced.
-
-A node's top-level `roles` is the role words its cluster's
-`[nodes.<name>] roles` declares, as the slice gives them; their parse is
-`node::NodeRole`'s, and only a node declaring `storage` keeps Xmip Storage
-itself (ADR-0056, amendment 2026-10-20). Its top-level `capabilities` is
-the Node capabilities its `[nodes.<name>] capabilities` declares, words
-naming what its environment gives it, read by
-`node::Capability::node_capabilities` (amendment 2026-11-24). A cluster's
-shared top declares neither: the editor's keys (xmip-core-operate's
-`design::keys`) offer `roles` and `capabilities` under a node's own table
-alone. `cluster::nodes`, `roles` and `capabilities` answer the nodes in the
-file's order, read from the document (`document::keys`; open problem 104). `[storage] nodes` lists the Storage nodes a node without the
-role reaches Xmip Storage at, `host:port` each, tried round robin
-(`storage.rs`, `deployment-model.md` section 7). `[runtime]`, `[administration]` and
-`[audit]` say what each of Xmip Storage's three data domains is kept on, a
-table each, its `storage` — `rocksdb`, `sqlite`, `postgresql`, `mssql` or
-`mariadb` — and its `connection`, a path or the server's own connection
-string; a table left out is the embedded Storage node's own under the data
-directory. `[storage.database]` names the secret a database server's
-password is kept under and the authority its certificate reaches
-(`database.rs`; what IT sets up is `deploy/database/<server>/README.md`).
-An address without its port, a storage or a connection Xmip Storage does
-not read, a Storage node named twice and one database named for two
-domains are refused in words.
