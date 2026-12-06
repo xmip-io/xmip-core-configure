@@ -75,8 +75,11 @@ From `module/platform/configure/src/application.rs` (`XmipApplication`) and
   `send_locations`, its Send Locations by name, tried in order;
   `retry = { attempts, backoff }` on the active Location, the backoff a
   duration such as `5s`, built as the retry guard the node's program links
-  (ADR-0048, amendment 2026-11-14); `failover`, `next` or `none`; and `correlation`,
-  the cluster's set its Messages pass it by, one at a time per key.
+  (ADR-0048, amendment 2026-11-14); `failover`, `next` or `none`;
+  `correlation`, the cluster's set its Messages pass it by, one at a time
+  per key; and `party`, the Party whose `send` identities its Send
+  Locations present where they name neither a secret nor a Party of their
+  own (`presenting.rs`; ADR-0019 clause 3, amendment 2026-12-03).
 - **`[[correlations]]`**, once for the cluster, beside the Applications:
   a `name`, the `keys` that make a key — `receive-location`, `receive-port`,
   `work-process`, `send-port-group`, `send-port`, `journey:origin`,
@@ -87,7 +90,10 @@ From `module/platform/configure/src/application.rs` (`XmipApplication`) and
   holds; and `correlation`, the cluster's set its deliveries pass it by:
   one delivery per key at a time, its key held until every member Send
   Port has succeeded or failed, then let go, or held behind a failure
-  where the set blocks (ADR-0024, amendment 2026-10-27).
+  where the set blocks (ADR-0024, amendment 2026-10-27); and `party`, the
+  Party its Send Ports' Locations present where neither they nor their Port
+  name one. Every Send Port or Group reaching one Send Location names the
+  same Party, or none does.
 - **`[[xmip_applications.subscriptions]]`**: what each published Message is
   offered to. Each is `route`'s own Subscription, not a copy of it: an `id`;
   a `destination`, one of `{ work-process = "…" }`, `{ send-port = "…" }` or
@@ -172,6 +178,8 @@ it, at startup phase 3:
   takes none;
 - a retry of no attempts or a backoff that is not a duration, and a Send
   Location named empty or twice;
+- a `requires` that is not Node capability words, each lowercase letters,
+  digits and hyphens, none twice;
 - a Send Port Group holding a Send Port the Application does not declare;
 - a Subscription routing to a Work Process, Send Port or Send Port Group
   the Application does not declare.
