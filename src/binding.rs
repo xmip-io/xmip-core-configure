@@ -381,6 +381,20 @@ fn once_on_the_node(
     }
 }
 
+/// The nodes `bindings` place a Receive Location or a Send Port on, each
+/// once: the nodes that hand work on through Xmip Storage, and the only
+/// ones a Storage node draws traffic from and to (ADR-0052, amendment
+/// 2026-11-11). Until 2026-12-06 the runtime's start read it for itself.
+#[must_use]
+pub fn bound_nodes(bindings: &[ApplicationBinding]) -> Vec<String> {
+    let bound: BTreeSet<&str> = bindings
+        .iter()
+        .flat_map(|binding| binding.receive_locations.iter().chain(&binding.send_ports))
+        .map(|location| location.node.as_str())
+        .collect();
+    bound.into_iter().map(str::to_string).collect()
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;

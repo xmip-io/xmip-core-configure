@@ -190,6 +190,12 @@ keys = "../data/key"                          # the default
   twelve letters, digits or hyphens, the first a letter (`ShortName`,
   `service::short_name`; ADR-0028, amendment 2026-11-28). Absent, a surface
   shows the cluster's name. `[service]` refuses a key it does not read.
+- **`[service] nodes`** lists every node of the cluster, and the slice
+  alone writes it, from the cluster's `[nodes]`. The cluster's authority
+  issues a node's certificate only where its subject is one of them, and
+  Xmip Storage admits as a node only a certificate whose common name is one
+  (`ServiceConfiguration::cluster_nodes`; ADR-0034, amendment 2026-12-06).
+  A file that lists none is a cluster of its one node.
 - **`[service] data`** is the node's data directory, relative to this file;
   absent, `../data`, which in the installed layout is the `data` beside the
   `config` this file is in (ADR-0015 clause 10). The embedded Storage node

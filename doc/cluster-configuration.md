@@ -247,6 +247,12 @@ writes the node `node` its configuration document, which
 - **`[service] node_name` is the node's key under `[nodes]`.** The slice
   writes it. A cluster's shared `[service]` naming one is refused, and so is
   a node's own naming another than its key.
+- **`[service] nodes` lists every node the file declares**, in its order.
+  The slice writes it into every node's document from `[nodes]`, and a
+  `[service]` of the file listing one, shared or a node's own, is refused.
+  The cluster's authority issues a node's certificate only where its subject
+  is one of them, and Xmip Storage admits as a node only a certificate whose
+  common name is one (ADR-0034, amendment 2026-12-06).
 - **A node the cluster does not declare is refused**, naming the
   `[nodes.<name>]` tables it does.
 - **An Xmip Application section goes to the nodes that bind it**: a
