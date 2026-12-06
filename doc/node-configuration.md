@@ -414,6 +414,7 @@ built-in value:
 
 ```toml
 [tuning]
+favor = "speed"                             # or "resources": moves the defaults of the keys that say so
 tcp_segment = 1460                          # bytes, 536 to 9000
 segments = 44                               # TCP segments a chunk holds, 1 to 1024
 receive_threads_per_hardware_thread = 2     # 1 to 64
@@ -468,6 +469,14 @@ connect_retransmit = "1s"                   # a connect's wait for an answer bef
 connect_retransmissions = 1                 # how often an unanswered SYN goes again, 0 to 8
 ```
 
+- **`favor`**: what the node favors where a key trades speed for
+  resources. `speed`, the default, keeps every key at its default;
+  `resources` moves the defaults of the keys whose meaning says so, today
+  `receive_threads_per_hardware_thread` to 1, some 25% less memory at the
+  peak through a burst of small files for some 3% of its speed. It moves
+  no key that changes what the node takes, and a key set by hand wins over
+  either. Each key's cost and gain, measured, is in `deployment-model.md`
+  section 8 (ADR-0031, amendment 2026-12-06).
 - **`tcp_segment`** and **`segments`**: a Stream is written to the Ledger
   in chunks of `segments` × `tcp_segment` bytes, 64,240 by default
   (`runtime-model.md` section 3).
