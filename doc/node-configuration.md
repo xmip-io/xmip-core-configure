@@ -196,8 +196,11 @@ keys = "../data/key"                          # the default
   (`<data>/storage`), its keys and the orders an operator leaves for the
   node (`<data>/orders`) are there unless `[store]` says otherwise.
 - **`key_store`**: the platform's key store by default —
-  `xmip-core-secret-dpapi` on Windows, `xmip-core-secret-keychain` on
-  macOS, `xmip-core-secret-file` on every other Unix.
+  `xmip-core-secret-dpapi` on Windows, `xmip-core-secret-file` on every
+  Unix, macOS among them. `xmip-core-secret-keychain` is a macOS node's
+  where it is named here: the keychain opens only inside its owner's login
+  session, which a node started as a launchd daemon or over ssh has not
+  (ADR-0063, amendment 2026-12-06).
 - **`keys`**: where a key store that keeps files keeps them; absent,
   `<data>/key`. The keychain keeps its keys as items and does not read it.
 

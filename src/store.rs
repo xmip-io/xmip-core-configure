@@ -19,9 +19,10 @@
 //! A relative path is relative to the configuration file, as an Xmip
 //! Application's `document` is. The default is under the node's data
 //! directory, `[service] data` ([`crate::ServiceConfiguration::data`]): the
-//! platform's key store (ADR-0063 clause 4) — DPAPI on Windows, the keychain
-//! on macOS, a private file on every other Unix — keeping its keys at
-//! `<data>/key`.
+//! platform's key store (ADR-0063 clause 4, amendment 2026-12-06) — DPAPI
+//! on Windows, a private file on every Unix, macOS among them — keeping its
+//! keys at `<data>/key`. The macOS keychain is a node's where `[store]`
+//! names it.
 //!
 //! Which key stores there are is never this crate's: the program that
 //! starts a node links them, and a node naming one its program was not
@@ -38,12 +39,13 @@ pub const ENGINE: &str = "xmip-core-persist-rocksdb";
 /// Where a key store that keeps files keeps them beneath the data directory.
 pub const DEFAULT_KEYS: &str = "key";
 
-/// The platform's key store (ADR-0063 clause 4), where the configuration
-/// names none.
+/// The platform's key store, where the configuration names none: DPAPI on
+/// Windows, and on every Unix one rule, a private file. A node is a
+/// service, on macOS a launchd daemon, and the macOS keychain opens only
+/// inside its owner's login session, which such a node has not (ADR-0063,
+/// amendment 2026-12-06).
 pub const PLATFORM_KEY_STORE: &str = if cfg!(windows) {
     "xmip-core-secret-dpapi"
-} else if cfg!(target_os = "macos") {
-    "xmip-core-secret-keychain"
 } else {
     "xmip-core-secret-file"
 };
@@ -111,6 +113,19 @@ mod tests {
             .resolve(Path::new("/opt/xmip/data"), Path::new("/opt/xmip/config"));
         assert_eq!(store.key_store, PLATFORM_KEY_STORE);
         assert_eq!(store.keys, Path::new("/opt/xmip/data/key"));
+    }
+
+    /// macOS as Linux: the keychain is a node's only where it is named.
+    #[cfg(unix)]
+    #[test]
+    fn every_unix_takes_the_file_and_the_keychain_only_where_named() {
+        assert_eq!(
+            StoreConfiguration::default().key_store(),
+            "xmip-core-secret-file"
+        );
+
+        let named = read("key_store = \"xmip-core-secret-keychain\"\n").expect("reads");
+        assert_eq!(named.key_store(), "xmip-core-secret-keychain");
     }
 
     #[test]
