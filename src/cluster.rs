@@ -38,8 +38,11 @@
 //! `[[receive_locations]]`, `[[applications]]` — merges entry by entry on
 //! the name, an entry the node names that the cluster does not being added;
 //! any other value the node gives replaces the cluster's. `[service]
-//! node_name` is the node's key under `[nodes]`, written by the slice and
-//! never by hand. An Xmip Application held as a section,
+//! node_name` is the node's key under `[nodes]`, and `[service] nodes`
+//! every node the file declares, in its order: both written by the slice
+//! and never by hand, the list what the cluster's authority issues node
+//! certificates to and Xmip Storage admits nodes by (ADR-0034, amendment
+//! 2026-12-06). An Xmip Application held as a section,
 //! `[[xmip_applications]]` ([`crate::section`]), is given only to the
 //! nodes whose bindings name it. Desired state calls it as each node is deployed
 //! (`deployment-model.md` section 8), and the runtime's validation calls it
@@ -186,15 +189,16 @@ pub fn is_cluster(source: &str) -> bool {
 
 /// The node `node`'s configuration document, sliced from the cluster's
 /// file `cluster`: what [`crate::parse_toml`] reads. Every node the file
-/// declares with the monitoring role is listed among its `[operate]
-/// observers` (`crate::observers`, ADR-0009, amendment 2026-11-13). Where
-/// the file names its cluster ([`cluster_name`]), sliced as that cluster
+/// declares is listed in its `[service] nodes`, in the file's order, and
+/// every one with the monitoring role among its `[operate] observers`
+/// (`crate::observers`, ADR-0009, amendment 2026-11-13). Where the file
+/// names its cluster ([`cluster_name`]), sliced as that cluster
 /// ([`slice_named`]).
 ///
 /// # Errors
 /// When the text is not TOML, the cluster declares no node `node`, the
-/// cluster's `[service]` names a `node_name`, or the node's own names
-/// another than its key.
+/// cluster's `[service]` names a `node_name`, the node's own names another
+/// than its key, or either lists `nodes`.
 pub fn slice(cluster: &str, node: &str) -> Result<String, String> {
     match cluster_name(cluster)? {
         Some(name) => slice_named(cluster, node, &name),
@@ -241,6 +245,13 @@ fn sliced(cluster: &str, node: &str) -> Result<String, String> {
              under [nodes], '{node}'"
         ));
     }
+    if [&table, &own].into_iter().any(lists_nodes) {
+        return Err(
+            "a [service] of cluster.xmip lists nodes; every node's slice lists the cluster's \
+             nodes, its [nodes], and none is listed by hand"
+                .to_string(),
+        );
+    }
     if let Some(Value::Table(service)) = own.get_mut("service") {
         service.remove("node_name");
     }
@@ -254,6 +265,11 @@ fn sliced(cluster: &str, node: &str) -> Result<String, String> {
     {
         Value::Table(service) => {
             service.insert("node_name".to_string(), Value::String(node.to_string()));
+            let every = declared
+                .iter()
+                .map(|(name, _)| Value::String(name.clone()))
+                .collect();
+            service.insert(NODES.to_string(), Value::Array(every));
         }
         _ => return Err("[service] is not a table".to_string()),
     }
@@ -321,6 +337,15 @@ fn bound_sections(table: &mut Table) {
 
 fn node_name(table: &Table) -> Option<&str> {
     table.get("service")?.get("node_name")?.as_str()
+}
+
+/// Whether `table`'s `[service]` lists `nodes`, which the slice alone
+/// writes.
+fn lists_nodes(table: &Table) -> bool {
+    table
+        .get("service")
+        .and_then(|service| service.get(NODES))
+        .is_some()
 }
 
 /// `over` written onto `base`, `over`'s value winning.
@@ -531,6 +556,38 @@ nodes = ["{third}.example:7443"]
             cluster.name
         );
         assert!(slice(&same, node).is_ok());
+    }
+
+    /// Every node's slice lists every node the file declares, in its order:
+    /// what the cluster's authority issues node certificates to and Xmip
+    /// Storage admits nodes by (ADR-0034, amendment 2026-12-06).
+    #[test]
+    fn every_slice_lists_every_node_the_file_declares_in_its_order() {
+        let written = written(&test_cluster());
+        let every = [
+            written.first.clone(),
+            written.second.clone(),
+            written.third.clone(),
+        ];
+        for node in &every {
+            let document = document(&written, node);
+            assert_eq!(document.service.nodes, every, "{node}'s slice");
+            assert_eq!(document.service.cluster_nodes(), every);
+        }
+    }
+
+    /// The list is the slice's, from `[nodes]`, and a `[service]` of the
+    /// cluster's file listing one, shared or a node's own, is refused.
+    #[test]
+    fn a_list_of_nodes_written_by_hand_is_refused() {
+        let cluster = test_cluster();
+        let (node, other) = (&cluster.node(0).name, &cluster.node(1).name);
+        let shared = format!("[service]\nnodes = [\"{other}\"]\n[nodes.{node}]\n");
+        let own = format!("[nodes.{node}.service]\nnodes = [\"{other}\"]\n");
+        for text in [shared, own] {
+            let refused = slice(&text, node).expect_err("refused");
+            assert!(refused.contains("lists nodes"), "{refused}");
+        }
     }
 
     #[test]

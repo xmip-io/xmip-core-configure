@@ -15,6 +15,16 @@ pub struct ServiceConfiguration {
     pub name: String,
     pub cluster_name: String,
     pub node_name: String,
+    /// Every node of the cluster, as its file declares them under
+    /// `[nodes]`, in the file's order: written into every node's slice,
+    /// derived once from `[nodes]` and never by hand
+    /// (`crate::cluster::slice`). What the cluster's authority issues a
+    /// node's certificate to and Xmip Storage admits as a node by: a
+    /// certificate is a node's only where its subject names one of them
+    /// (`tls::Name::one_of`; ADR-0034, amendment 2026-12-06). Read through
+    /// [`ServiceConfiguration::cluster_nodes`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nodes: Vec<String>,
     /// The cluster's short name, what every operator surface shows for the
     /// cluster, as the cluster's file declares it in its own `[service]`
     /// and the slice gives every node ([`ShortName`]; ADR-0028, amendment
@@ -55,6 +65,19 @@ impl ServiceConfiguration {
     #[must_use]
     pub fn data_directory(&self, configuration: &Path) -> PathBuf {
         data_directory(self.data.as_deref(), configuration)
+    }
+
+    /// The cluster's nodes, this one always among them: its
+    /// [`ServiceConfiguration::nodes`], and the node itself where they do
+    /// not name it. A document no slice wrote, which lists none, is a
+    /// cluster of its one node.
+    #[must_use]
+    pub fn cluster_nodes(&self) -> Vec<String> {
+        let mut nodes = self.nodes.clone();
+        if !nodes.contains(&self.node_name) {
+            nodes.push(self.node_name.clone());
+        }
+        nodes
     }
 }
 
@@ -214,6 +237,26 @@ mod tests {
             unknown.to_string().contains("unknown field `shortname`"),
             "{unknown}"
         );
+    }
+
+    /// The cluster's nodes are those the slice lists, the node itself
+    /// always among them; a document listing none is a cluster of its one
+    /// node, and writes no list.
+    #[test]
+    fn the_cluster_s_nodes_are_those_listed_and_always_the_node_itself() {
+        let head = "name = \"n\"\ncluster_name = \"c\"\nnode_name = \"d\"\n";
+        let read = |more: &str| {
+            toml::from_str::<ServiceConfiguration>(&format!("{head}{more}")).expect("reads")
+        };
+        let alone = read("");
+        assert_eq!(alone.cluster_nodes(), ["d"]);
+        let written = toml::to_string(&alone).expect("writes");
+        assert!(!written.contains("nodes"), "{written}");
+        assert_eq!(
+            read("nodes = [\"a\", \"d\", \"b\"]\n").cluster_nodes(),
+            ["a", "d", "b"]
+        );
+        assert_eq!(read("nodes = [\"a\"]\n").cluster_nodes(), ["a", "d"]);
     }
 
     /// The cluster's file declares it once, and every node's slice carries

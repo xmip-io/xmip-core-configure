@@ -135,7 +135,11 @@ for two domains are refused in words.
 A cluster's configuration is one `cluster.xmip`: its shared sections once and
 each node's under `[nodes.<name>]`, and `slice` is the one slicing of it
 into a node's document, the node's value winning (`cluster.rs`; ADR-0031,
-amendment 2026-10-03). The file names its cluster: its `[service]
+amendment 2026-10-03). Every slice lists every node the file declares in
+its `[service] nodes`, derived from `[nodes]` and never written by hand:
+the only names the cluster's authority issues a node's certificate to and
+Xmip Storage admits as a node (`ServiceConfiguration::cluster_nodes`;
+ADR-0034, amendment 2026-12-06). The file names its cluster: its `[service]
 cluster_name`, or, where it declares none, its `[service] short_name` — one
 rule, `cluster::cluster_name`, which every reader asks, Rust to Rust and the
 operator surfaces through `xmip_cluster_views_v1`'s `cluster`.
