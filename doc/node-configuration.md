@@ -98,7 +98,7 @@ A node's flow is **Receive Location → Work Process → Send Location**, each L
    and puts them in another:
    ```toml
    # a complete node file
-   roles = "executing, storage"        # one machine keeps Xmip Storage itself
+   roles = "receiving, work-processing, sending, storage"  # one machine keeps Xmip Storage itself
 
    [service]
    name = "xmip-<node>"
@@ -894,7 +894,7 @@ arguments:
 
 ```toml
 # a complete node file
-roles = "executing, storage"
+roles = "receiving, work-processing, sending, storage"
 
 [service]
 name = "xmip-<node>"

@@ -6,8 +6,8 @@
 //! 2026-11-24). The work requires its stage served ([`Placed::requirement`]):
 //! a Receive Location the receive stage, a Send Port the send stage, a Work
 //! Process the process stage, and a node satisfies that where one of its
-//! roles serves it, executing serving every stage
-//! (`node::Capability::satisfies`). Work naming Node capabilities in its
+//! roles serves it, a node declaring the three stage roles serving every
+//! stage (`node::Capability::satisfies`). Work naming Node capabilities in its
 //! `requires` (`crate::port::REQUIRES`) requires a node declaring each of
 //! them too, as its `[nodes.<name>] capabilities` says
 //! (`crate::cluster::capabilities`). Each Receive Location and Send Port
@@ -368,9 +368,12 @@ mod tests {
     use super::*;
     use crate::fixture::test_cluster;
 
+    /// The three stage roles together: a node serving every stage.
+    const WHOLE: &str = "receiving,work-processing,sending";
+
     /// The roles of the five nodes [`file`] declares, in the test cluster's
     /// order of its first five nodes.
-    const ROLES: [&str; 5] = ["receiving", "executing", "sending", "storage", "processing"];
+    const ROLES: [&str; 5] = ["receiving", WHOLE, "sending", "storage", "work-processing"];
 
     /// A file of five nodes, each declaring the role `roles` gives it, and
     /// one Application of three Receive Locations, two Send Ports and a
@@ -477,12 +480,12 @@ mod tests {
         let [first, second, third, _, fifth] = names.each_ref().map(String::as_str);
         let text = text
             .replace(
-                "roles = \"executing\"\n",
-                "roles = \"executing\"\ncapabilities = [\"firewall-party-a\"]\n",
+                &format!("roles = \"{WHOLE}\"\n"),
+                &format!("roles = \"{WHOLE}\"\ncapabilities = [\"firewall-party-a\"]\n"),
             )
             .replace(
-                "roles = \"processing\"\n",
-                "roles = \"processing\"\ncapabilities = [\"confirm-module\"]\n",
+                "roles = \"work-processing\"\n",
+                "roles = \"work-processing\"\ncapabilities = [\"confirm-module\"]\n",
             )
             .replace(
                 "name = \"From A\"\n",
@@ -512,7 +515,7 @@ mod tests {
         assert!(
             refused.starts_with(&format!(
                 "REFUSED: no node satisfies work requiring serving Receive, firewall-party-z; \
-                 considered {first} (receiving; declares none), {second} (executing; declares \
+                 considered {first} (receiving; declares none), {second} ({WHOLE}; declares \
                  firewall-party-a). Not placed: the Receive Location 'From A' of 'Orders'."
             )),
             "{refused}"
@@ -529,7 +532,7 @@ mod tests {
 
     #[test]
     fn a_node_is_chosen_by_its_roles_and_never_its_name() {
-        let (text, names) = file(["sending", "processing", "receiving", "storage", "executing"]);
+        let (text, names) = file(["sending", "work-processing", "receiving", "storage", WHOLE]);
         let [first, second, third, _, fifth] = names.each_ref().map(String::as_str);
         let placed = placements(&text, &present(&text, &names).expect("declared")).expect("placed");
         assert_eq!(

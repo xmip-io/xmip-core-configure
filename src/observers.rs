@@ -129,7 +129,7 @@ mod tests {
         // The test cluster's names given other roles than the file gives
         // them: only the roles decide, never the name.
         let declared = nodes(&[
-            (name(2), "executing+monitoring"),
+            (name(2), "receiving+work-processing+sending+monitoring"),
             (name(0), "operational, monitoring"),
             (name(1), "receiving"),
             (name(3), "no such role"),

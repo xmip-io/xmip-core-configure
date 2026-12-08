@@ -624,9 +624,13 @@ nodes = ["{third}.example:7443"]
     fn each_node_declares_the_roles_its_roles_says_and_none_where_it_says_none() {
         let cluster = test_cluster();
         let [one, two] = [0, 1].map(|place| cluster.node(place).name.clone());
-        let text = format!("[nodes.{one}]\n{ROLES} = \"sending, processing\"\n\n[nodes.{two}]\n");
+        let text =
+            format!("[nodes.{one}]\n{ROLES} = \"sending, work-processing\"\n\n[nodes.{two}]\n");
         let expected = vec![
-            (one.clone(), vec![NodeRole::Processing, NodeRole::Sending]),
+            (
+                one.clone(),
+                vec![NodeRole::WorkProcessing, NodeRole::Sending],
+            ),
             (two.clone(), Vec::new()),
         ];
         assert_eq!(roles(&text).expect("reads"), expected);
@@ -635,8 +639,15 @@ nodes = ["{third}.example:7443"]
             roles(&plus).expect("reads")[0].1,
             [NodeRole::Receiving, NodeRole::Sending]
         );
-        let three = format!("[nodes.{one}]\n{ROLES} = \"receiving,processing,sending\"\n");
-        assert_eq!(roles(&three).expect("reads")[0].1, [NodeRole::Executing]);
+        let three = format!("[nodes.{one}]\n{ROLES} = \"sending,work-processing,receiving\"\n");
+        assert_eq!(
+            roles(&three).expect("reads")[0].1,
+            [
+                NodeRole::Receiving,
+                NodeRole::WorkProcessing,
+                NodeRole::Sending
+            ]
+        );
         assert!(roles(&format!("[nodes.{one}]\n{ROLES} = 1\n")).is_err());
         let stranger = roles(&format!("[nodes.{one}]\n{ROLES} = \"receiving,relay\"\n"))
             .expect_err("relay is no role");
@@ -717,7 +728,7 @@ nodes = ["{third}.example:7443"]
         let cluster = test_cluster();
         let [one, two] = [0, 1].map(|place| cluster.node(place).name.clone());
         let text = format!(
-            "[nodes.{one}]\n{ROLES} = \"processing\"\n\
+            "[nodes.{one}]\n{ROLES} = \"work-processing\"\n\
              {CAPABILITIES} = [\"order-approval-module\", \"erp-direct\"]\n[nodes.{two}]\n"
         );
         let declared = capabilities(&text).expect("reads");
