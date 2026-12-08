@@ -18,6 +18,8 @@
 
 use std::path::{Path, PathBuf};
 
+use node::NodeRole;
+
 use crate::cluster;
 
 /// Where the estate keeps the Reference Environment, the test cluster's
@@ -119,15 +121,26 @@ impl TestCluster {
         })
     }
 
-    /// The first node declaring `role`.
+    /// The first node declaring `role` and serving no stage `role` does not:
+    /// the receiving node receives alone, never a node serving every stage
+    /// beside it (ADR-0056, amendment 2026-12-08). A test finds a node by
+    /// what it declares.
     ///
     /// # Panics
     /// Where none does.
     #[must_use]
     pub fn with_role(&self, role: &str) -> &TestNode {
+        let wanted = NodeRole::named(role).map_or(&[][..], NodeRole::stages);
+        let no_more = |node: &TestNode| {
+            node.roles
+                .iter()
+                .filter_map(|word| NodeRole::named(word))
+                .flat_map(NodeRole::stages)
+                .all(|stage| wanted.contains(stage))
+        };
         self.nodes
             .iter()
-            .find(|node| node.roles.iter().any(|declared| declared == role))
+            .find(|node| node.roles.iter().any(|declared| declared == role) && no_more(node))
             .unwrap_or_else(|| {
                 panic!(
                     "the test cluster {} has no {role} node",
@@ -196,6 +209,10 @@ mod tests {
         assert!(first.roles.iter().all(|role| !role.is_empty()));
         if let Some(role) = first.roles.first() {
             assert_eq!(cluster.with_role(role), first);
+        }
+        for stage in node::Stage::ALL {
+            let role = NodeRole::serving(stage).name();
+            assert_eq!(cluster.with_role(role).roles, [role], "{role} alone");
         }
         assert!(
             cluster

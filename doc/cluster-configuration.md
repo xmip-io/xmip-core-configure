@@ -57,7 +57,7 @@ a node with neither is refused as it starts (amendment 2026-10-20):
 
 ```toml
 [nodes.<node>]
-roles = "executing, storage"
+roles = "receiving, work-processing, sending, storage"
 ```
 
 Beside its roles, which are Xmip's, a node may declare its **Node
@@ -71,7 +71,7 @@ roles are not:
 
 ```toml
 [nodes.<node>]
-roles = "processing"
+roles = "work-processing"
 capabilities = ["approval-module", "firewall-party-x"]
 ```
 
@@ -152,7 +152,7 @@ destination = { send-port = "Out" }
 filter = "xmip.transport.mechanism = 'circumstance'"
 
 [nodes.<node>]
-roles = "executing, storage"
+roles = "receiving, work-processing, sending, storage"
 
 [[nodes.<node>.applications]]
 name = "FileCopy"
@@ -180,7 +180,7 @@ both, so the two never place differently. Each piece of work requires its
 stage served (ADR-0056, amendment 2026-11-13): a Receive Location the
 receive stage, a Send Port the send stage, a Work Process the process
 stage, and a node satisfies it where one of the roles its `[nodes.<name>]
-roles` declares serves that stage, `executing` serving every stage. Work
+roles` declares serves that stage. Work
 naming Node capabilities in its `requires` requires a node declaring each
 of them as well (ADR-0056, amendment 2026-11-24):
 
@@ -215,7 +215,7 @@ requires Node capabilities, what each node declares:
 
 ```text
 REFUSED: no node satisfies work requiring serving Send; considered <node> (receiving), <another> (storage). Not placed: the Send Port 'To A' of 'Orders'.
-REFUSED: no node satisfies work requiring serving Work Process, approval-module; considered <node> (executing; declares none). Not placed: the Work Process 'Approval' of 'Orders'.
+REFUSED: no node satisfies work requiring serving Work Process, approval-module; considered <node> (receiving,work-processing,sending; declares none). Not placed: the Work Process 'Approval' of 'Orders'.
 ```
 
 `ApplicationSection` (`src/section.rs`) reads a section as the Application
