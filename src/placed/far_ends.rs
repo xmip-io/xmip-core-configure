@@ -148,17 +148,22 @@ mod tests {
     /// opening names, whatever its turn; one no opening names keeps its turn.
     #[test]
     fn behind_a_firewall_a_location_goes_to_the_far_end_its_opening_names() {
-        let firewall = Firewall::read(
+        let cluster = crate::fixture::test_cluster();
+        let receiving = cluster.with_role("receiving").name.as_str();
+        let sending = cluster.with_role("sending").name.as_str();
+        let firewall = Firewall::read(&format!(
             "[[openings]]\ncapability = \"firewall-party-b\"\ndirection = \"outbound\"\n\
-             from = \"TX1\"\nto = \"receiver-b\"\nprotocol = \"sftp\"\npath = \"orders-out\"\n\n\
+             from = \"{sending}\"\nto = \"receiver-b\"\nprotocol = \"sftp\"\n\
+             path = \"orders-out\"\n\n\
              [[openings]]\ncapability = \"firewall-party-b\"\ndirection = \"inbound\"\n\
-             from = \"sender-b\"\nto = \"RX1\"\nprotocol = \"sftp\"\npath = \"orders-in\"\n",
-        )
+             from = \"sender-b\"\nto = \"{receiving}\"\nprotocol = \"sftp\"\n\
+             path = \"orders-in\"\n",
+        ))
         .expect("reads");
         let placements = [
-            placement(Placed::Receive, "Orders in", "RX1"),
-            placement(Placed::Send, "Orders out", "TX1"),
-            placement(Placed::Send, "Invoices out", "TX1"),
+            placement(Placed::Receive, "Orders in", receiving),
+            placement(Placed::Send, "Orders out", sending),
+            placement(Placed::Send, "Invoices out", sending),
         ];
         let far_ends = ["receiver-a".to_string(), "receiver-c".to_string()];
         let bound = bound(&placements, &far_ends, false, Some(&firewall));
