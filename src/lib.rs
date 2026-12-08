@@ -33,6 +33,7 @@ pub mod correlation;
 pub mod database;
 pub mod document;
 pub mod entry;
+pub mod firewall;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixture;
 pub mod modules;
