@@ -38,6 +38,11 @@
 //! reading, which the runtime resolves each Send Location by as its node
 //! starts and every surface shows; what a technology presents of the
 //! holder is the runtime's to decide, by the mechanisms it declares.
+//!
+//! The Party a level names is also the Party the Send Location delivers
+//! to, whoever presents: [`delivers_to`] reads it the same way, past a
+//! Location's own secret, and a node draws that Party by its name on the
+//! map (ADR-0052, amendment 2026-12-09).
 
 use std::fmt;
 
@@ -46,7 +51,9 @@ use xcore::Purpose;
 
 use crate::binding::Bound;
 use crate::party::PartyConfiguration;
-use crate::{ConfiguredLocation, DesignedSendPort, SendPortGroup, XmipConfigurationDocument};
+use crate::{
+    ConfiguredLocation, DesignedSendPort, SendPortGroup, XmipApplication, XmipConfigurationDocument,
+};
 
 /// The key a Send Location, a Send Port and a Send Port Group name the
 /// Party under whose `send` identities they present.
@@ -62,9 +69,10 @@ pub const LOCATION_PARTY: &str = "The Party whose send identities this Send Loca
      Parties it takes are its accept.party.";
 
 /// What a Send Port's or Send Port Group's `party` means.
-pub const PORT_PARTY: &str = "The Party whose send identities the Send Locations reached \
-     through it present, by its name in [[parties]], where they name none themselves: a \
-     Send Location's own secret or Party first, then its Send Port's, then its Send Port \
+pub const PORT_PARTY: &str = "The Party it delivers to, by its name in [[parties]], which \
+     the map and every from and to name it by; and the Party whose send identities the \
+     Send Locations reached through it present, where they name none themselves: a Send \
+     Location's own secret or Party first, then its Send Port's, then its Send Port \
      Group's, then Xmip's own certificate (ADR-0019 clause 3). Every Send Port or Group \
      reaching one Send Location names the same Party, or none does.";
 
@@ -165,6 +173,72 @@ pub fn presents(
         (None, Some(party)) => Some(Ok((Holder::Party(party.clone()), name.to_string()))),
         (None, None) => None,
     };
+    let (port, group) = above(name, ports, groups);
+    let chain = SendChain {
+        location: own,
+        port,
+        group,
+        process: Some(Ok((Holder::Xmip, String::new()))),
+    };
+    let Some((named, level)) = chain.resolve() else {
+        return Err(format!("the Send Location '{name}' resolves no holder"));
+    };
+    let (holder, at) = named?;
+    Ok(Presents { holder, level, at })
+}
+
+/// The Party the Send Location `location` delivers to, among the Send Ports
+/// `ports` and the Send Port Groups `groups`: the one it names itself,
+/// `named`, else the one the Send Ports leaving by it agree on, else the
+/// one their Groups agree on — whoever presents, its own secret included.
+/// None where no level names one, or the first that does disagrees with
+/// itself. What a node draws the Party it delivers to by (ADR-0052,
+/// amendment 2026-12-09).
+#[must_use]
+pub fn delivers_to(
+    (location, named): (&str, Option<&str>),
+    ports: &[DesignedSendPort],
+    groups: &[SendPortGroup],
+) -> Option<String> {
+    if let Some(party) = named {
+        return Some(party.to_string());
+    }
+    let (port, group) = above(location, ports, groups);
+    match port.or(group)? {
+        Ok((Holder::Party(party), _)) => Some(party),
+        _ => None,
+    }
+}
+
+/// Each Send Port of `applications` by its name and the Party it delivers
+/// to, where it or its Group names one: the Party of the first of its Send
+/// Locations [`delivers_to`] finds one for, as the Applications are
+/// designed, before a binding names any Location's own.
+#[must_use]
+pub fn ports_delivering(applications: &[XmipApplication]) -> Vec<(String, String)> {
+    let mut delivering = Vec::new();
+    for application in applications {
+        let (ports, groups) = (&application.send_ports, &application.send_port_groups);
+        for port in ports {
+            let party = port
+                .leaves_by()
+                .into_iter()
+                .find_map(|location| delivers_to((location, None), ports, groups));
+            if let Some(party) = party {
+                delivering.push((port.name.clone(), party));
+            }
+        }
+    }
+    delivering
+}
+
+/// What the Send Ports leaving by the Send Location `name` agree to name,
+/// and what the Send Port Groups they are in agree to name.
+fn above(
+    name: &str,
+    ports: &[DesignedSendPort],
+    groups: &[SendPortGroup],
+) -> (Option<Named>, Option<Named>) {
     let reaching: Vec<&DesignedSendPort> = ports
         .iter()
         .filter(|port| port.leaves_by().contains(&name))
@@ -184,17 +258,10 @@ pub fn presents(
         }
         by_group.extend(grouped.map(|group| (group.name.as_str(), group.party.as_deref())));
     }
-    let chain = SendChain {
-        location: own,
-        port: agreed("Send Port", name, &by_port),
-        group: agreed("Send Port Group", name, &by_group),
-        process: Some(Ok((Holder::Xmip, String::new()))),
-    };
-    let Some((named, level)) = chain.resolve() else {
-        return Err(format!("the Send Location '{name}' resolves no holder"));
-    };
-    let (holder, at) = named?;
-    Ok(Presents { holder, level, at })
+    (
+        agreed("Send Port", name, &by_port),
+        agreed("Send Port Group", name, &by_group),
+    )
 }
 
 /// One artifact of a level, by its name — empty for a Send Port in no

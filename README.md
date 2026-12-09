@@ -93,7 +93,12 @@ the one reading, which the runtime resolves each Send Location by as its
 node starts and every surface shows; Send Ports or Groups reaching one Send
 Location that name different Parties, a Receive Location naming a `party`,
 and a Party that holds no `send` identity are refused in words
-(`presenting::problems`; ADR-0019 clause 3, amendment 2026-12-03).
+(`presenting::problems`; ADR-0019 clause 3, amendment 2026-12-03). The
+Party a level names is also the one the Send Location delivers to, whoever
+presents: `presenting::delivers_to` reads it the same way, past a
+Location's own secret, and `presenting::ports_delivering` reads it for
+every Send Port of the Applications; a node draws that Party by its name
+(ADR-0052, amendment 2026-12-09).
 
 ## What a node keeps of its own
 

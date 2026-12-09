@@ -156,6 +156,50 @@ fn a_party_named_that_is_not_declared_or_holds_nothing_to_send_and_a_receive_nam
 }
 
 #[test]
+fn a_send_location_delivers_to_the_party_a_level_names_past_its_own_secret() {
+    let ports = [
+        port("Own", &[], Some("by-port")),
+        port("Plain", &[], Some("by-port")),
+    ];
+    for location in [location("Own", "secret = \"own\"\n"), location("Plain", "")] {
+        let named = (location.name.as_str(), location.party.as_deref());
+        assert_eq!(
+            delivers_to(named, &ports, &[]).as_deref(),
+            Some("by-port"),
+            "{}",
+            location.name
+        );
+    }
+    let groups = [group("Everyone", &["Billing"], Some("by-group"))];
+    let unnamed = [port("Billing", &["Out"], None)];
+    assert_eq!(
+        delivers_to(("Out", None), &unnamed, &groups).as_deref(),
+        Some("by-group")
+    );
+    assert_eq!(delivers_to(("Out", None), &unnamed, &[]), None);
+    assert_eq!(
+        delivers_to(("Out", Some("own")), &unnamed, &groups).as_deref(),
+        Some("own"),
+        "the Location's own first"
+    );
+    let applications = crate::applications(
+        "[[xmip_applications]]\nname = \"Orders\"\n\n\
+         [[xmip_applications.send_ports]]\nname = \"Billing\"\nsend_locations = [\"Out\"]\n\n\
+         [[xmip_applications.send_ports]]\nname = \"Ledger\"\nparty = \"by-port\"\n\n\
+         [[xmip_applications.send_port_groups]]\nname = \"Everyone\"\n\
+         send_ports = [\"Billing\"]\nparty = \"by-group\"\n",
+    )
+    .expect("the Application reads");
+    assert_eq!(
+        ports_delivering(&applications),
+        [
+            ("Billing".to_string(), "by-group".to_string()),
+            ("Ledger".to_string(), "by-port".to_string()),
+        ]
+    );
+}
+
+#[test]
 fn the_holder_and_its_level_are_said_in_one_set_of_words() {
     assert_eq!(Holder::Own("s".to_string()).word(), "own");
     assert_eq!(Holder::Party("p".to_string()).name(), "p");
