@@ -1182,4 +1182,3 @@ desktop editor, the language server, `xmip validate`,
 `Test-XmipNodeConfiguration` — asks the runtime rather than judging for
 itself. The desktop editor saves a half-built document so you can keep work in
 progress, and shows the runtime's verdict on it.
-
