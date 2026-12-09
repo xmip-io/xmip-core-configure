@@ -161,7 +161,7 @@ impl XmipApplication {
         let application = &self.name;
 
         if application.trim().is_empty() {
-            problems.push("an Xmip Application requires a name".to_string());
+            problems.push("a Xmip Application requires a name".to_string());
         }
 
         for (what, declared) in [
@@ -259,7 +259,7 @@ impl XmipApplication {
     }
 }
 
-/// Read an Xmip Application from its section's text: `name` and its lists
+/// Read a Xmip Application from its section's text: `name` and its lists
 /// ([`crate::ApplicationSection::text`]). The error is the TOML reader's
 /// own words, line and column included.
 ///

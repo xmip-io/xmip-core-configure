@@ -17,7 +17,7 @@ slice again at its next start (ADR-0031, amendment 2026-11-12):
 A Work Process passes through four things, kept apart here because each is
 a different act:
 
-1. **Declaration** — `[[work_processes]]` in this document, or an Xmip
+1. **Declaration** — `[[work_processes]]` in this document, or a Xmip
    Application's Work Process bound by it: its name, whether it starts, the
    Modules and Extensions it needs and the compiled unit that is its flow.
    No repository is created.
@@ -82,8 +82,8 @@ From `module/platform/configure/src/`:
   what the Location gives its technologies: *A Location's settings* below.
   `accept`, a Receive Location's alone, is the closed set it authenticates:
   *What a Receive Location accepts* below.
-- **`ApplicationBinding`** — `[[applications]]`, an Xmip Application the node
-  runs and the environment's side of it; *Binding an Xmip Application* below.
+- **`ApplicationBinding`** — `[[applications]]`, a Xmip Application the node
+  runs and the environment's side of it; *Binding a Xmip Application* below.
 
 A node's flow is **Receive Location → Work Process → Send Location**, each Location's transport chosen by its address and its contract *module* named.
 
@@ -950,7 +950,7 @@ transport = "claimed"
   prepare unit at a stage is a Receive, Process or Send Preparation; a
   Transformation is never a Preparation.
 - **A call** is an entry of `[[preparation_steps]]`, `[[promotions]]`,
-  `[[demotions]]`, `[[transformations]]` or `[[debatches]]`, here or in an Xmip
+  `[[demotions]]`, `[[transformations]]` or `[[debatches]]`, here or in a Xmip
   Application's section: `name`, `module`, `unit` — of the list's
   capability — and `settings`, read through the unit's declaration. A Work
   Process names its flow with `module`, `unit` and `settings`, a
@@ -1098,7 +1098,7 @@ issuer and fingerprint — is what the first gate claims as `mutual-tls`. A
 Location saying `tls = true` on a node with no `[provision.receive]` is
 refused as the node starts.
 
-## Binding an Xmip Application
+## Binding a Xmip Application
 
 A node runs the integrations developers design as Xmip Applications
 ([`application.md`](application.md), ADR-0064). The Application holds the

@@ -1,4 +1,4 @@
-//! The Ports of an Xmip Application and the Locations it designs at them,
+//! The Ports of a Xmip Application and the Locations it designs at them,
 //! with the runtime's settings the configuration gives each (ADR-0031,
 //! amendment 2026-10-01; `runtime-model.md` section 20, *Where the
 //! runtime's settings are configured*).

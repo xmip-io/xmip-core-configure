@@ -23,7 +23,7 @@
 //! promote = "OrderNumbers"           # receive alone; demote, send alone
 //! ```
 //!
-//! A node's document and an Xmip Application section each hold the five
+//! A node's document and a Xmip Application section each hold the five
 //! lists — `[[preparation_steps]]`, `[[promotions]]`, `[[demotions]]`,
 //! `[[transformations]]` and `[[debatches]]` (the owner, 2026-10-27) — and
 //! a Receive Port, Receive Location, Send Port
@@ -32,7 +32,7 @@
 //! the Location's (`runtime-model.md` section 20). A unit lists the stages
 //! it serves, `receive`, `process` and `send`, and is handed the one it is
 //! called at: it is attached on receive only where it serves `receive`, on
-//! send only where it serves `send`, and called from an Xmip Work Process,
+//! send only where it serves `send`, and called from a Xmip Work Process,
 //! whose `module` and `unit` name its flow, only where it serves `process`.
 //! A prepare unit at each is a Receive, Process or Send Preparation; a
 //! Transformation is never a Preparation (the owner, 2026-10-22).
@@ -171,7 +171,7 @@ impl<'a> Steps<'a> {
         }
     }
 
-    /// An Xmip Application's.
+    /// A Xmip Application's.
     #[must_use]
     pub fn of_application(application: &'a XmipApplication) -> Self {
         Self {
