@@ -123,6 +123,17 @@ pub fn folded(name: &str) -> String {
         .collect()
 }
 
+/// What stands between a node and the Parties' far ends where its
+/// environment declares one: the far end it lets a Location placed on the
+/// node reach, or be reached by. Placement never reads one; it binds each
+/// Location through it ([`far_ends::bound`]), and a firewall is one
+/// (`xmip-core-firewall`; ADR-0072, amendment 2026-12-09).
+pub trait Gate {
+    /// The far end `placement` goes to behind it, as it crosses: none where
+    /// nothing names one, and the far end of its turn is taken.
+    fn opens(&self, placement: &Placement) -> Option<&str>;
+}
+
 /// How one placement is bound: the address, whose scheme chooses the
 /// technology, the settings beyond it, the secret it presents where it
 /// names one, and whether it accepts what the circumstance of its drop
@@ -337,9 +348,9 @@ fn with_port(host: &str) -> String {
 
 /// `cluster` with every Application it designs placed over `present` and
 /// bound over the Parties' far ends `far_ends`, each Receive Location
-/// listening on its node where `listening`, behind `firewall` where the
-/// file names one ([`far_ends::bound`]): the file `xmip-service --slice
-/// --bind` slices. One far end serves every Location.
+/// listening on its node where `listening`, behind `gate` where the file
+/// names one, its firewall ([`far_ends::bound`]): the file `xmip-service
+/// --slice --bind` slices. One far end serves every Location.
 ///
 /// # Errors
 ///
@@ -349,13 +360,13 @@ pub fn at_far_ends(
     present: &[String],
     far_ends: &[String],
     listening: bool,
-    firewall: Option<&crate::firewall::Firewall>,
+    gate: Option<&dyn Gate>,
 ) -> Result<String, String> {
     if far_ends.is_empty() {
         return Err("no far end is named to bind the Locations to".to_string());
     }
     let placed = placements(cluster, &self::present(cluster, present)?)?;
-    let bound = far_ends::bound(&placed, far_ends, listening, firewall);
+    let bound = far_ends::bound(&placed, far_ends, listening, gate);
     let binding = |placement: &Placement| {
         bound.iter().find(|(one, _)| one == placement).map_or_else(
             || far_end(&far_ends[0])(placement),
