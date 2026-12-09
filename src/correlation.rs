@@ -95,15 +95,6 @@ impl JourneyValue {
     }
 }
 
-/// The key words that name an artifact, in the order a person reads them.
-pub const ARTIFACT_WORDS: [&str; 5] = [
-    "receive-location",
-    "receive-port",
-    "work-process",
-    "send-port-group",
-    "send-port",
-];
-
 impl KeyWord {
     /// The key word `text` is: a word of [`ARTIFACT_WORDS`],
     /// `journey:<name>` — a [`JourneyValue`] — or `context:<name>` — or

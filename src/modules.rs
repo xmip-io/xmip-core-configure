@@ -8,11 +8,11 @@
 //! holds a Location's settings to its technology's ([`declared`]).
 
 use std::collections::BTreeMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::Mutex;
 use std::time::Duration;
 use xcore::lock::Locked;
 
-use abi::{ModuleManifest, ModuleUnit, UnitCapability, UnitDefault, UnitSetting};
+use abi::{ModuleManifest, ModuleUnit, Offline, UnitCapability, UnitDefault, UnitSetting};
 use node::Stage;
 use serde::{Deserialize, Serialize};
 use xcore::settings::{Applies, Fixed, Kind, Presence, Setting, Settings, duration};
@@ -73,7 +73,7 @@ impl ModuleConfiguration {
     #[must_use]
     pub fn problems(&self) -> Vec<String> {
         let mut problems = Vec::new();
-        if !self.manifest.offline {
+        if self.manifest.offline != Offline::Works {
             problems.push(format!(
                 "the module '{}' does not declare that it works offline: Xmip uses only \
                  what says offline = true",
@@ -82,7 +82,7 @@ impl ModuleConfiguration {
         }
         let mut seen = std::collections::BTreeSet::new();
         for unit in &self.manifest.units {
-            if !unit.offline {
+            if unit.offline != Offline::Works {
                 problems.push(format!(
                     "the module '{}' declares the unit '{}', which does not declare that it \
                      works offline: Xmip uses only what says offline = true",
@@ -177,10 +177,9 @@ fn stage_problems(module: &str, unit: &ModuleUnit) -> Vec<String> {
 /// # Errors
 /// A setting whose kind, presence or default is not one the shape has.
 pub fn declared(module: &str, unit: &ModuleUnit) -> Result<&'static Settings, String> {
-    static MADE: LazyLock<Mutex<BTreeMap<String, &'static Settings>>> =
-        LazyLock::new(Mutex::default);
+    static MADE: Mutex<BTreeMap<String, &'static Settings>> = Mutex::new(BTreeMap::new());
     let key = format!("{module}\u{0}{unit:?}");
-    let made = &*MADE;
+    let made = &MADE;
     if let Some(found) = made.locked().get(&key) {
         return Ok(found);
     }
@@ -284,7 +283,7 @@ mod tests {
             name: "Decompress".into(),
             capability: UnitCapability::Prepare,
             stages: vec!["receive".into()],
-            offline: true,
+            offline: Offline::Works,
             settings,
         }
     }
@@ -295,7 +294,7 @@ mod tests {
             name: "u".into(),
             capability,
             stages: stages.iter().map(ToString::to_string).collect(),
-            offline: true,
+            offline: Offline::Works,
             settings: Vec::new(),
         };
         let wrong = stage_problems("m", &of(UnitCapability::Promote, &["send"]));
@@ -389,7 +388,7 @@ mod tests {
     fn a_module_or_unit_not_declared_offline_is_refused_in_words() {
         let module = |offline: bool, unit_offline: bool| {
             let mut unit = unit(Vec::new());
-            unit.offline = unit_offline;
+            unit.offline = unit_offline.into();
             ModuleConfiguration {
                 name: "orders".into(),
                 start: true,
@@ -399,12 +398,8 @@ mod tests {
                         version: "1.0.0".into(),
                     },
                     capabilities: Vec::new(),
-                    entrypoint: abi::ModuleEntrypoint {
-                        library_path: None,
-                        executable_path: None,
-                        symbol: None,
-                    },
-                    offline,
+                    entrypoint: abi::ModuleEntrypoint::Nothing,
+                    offline: offline.into(),
                     units: vec![unit],
                 },
             }
