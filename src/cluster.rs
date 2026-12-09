@@ -54,8 +54,10 @@ use toml::{Table, Value};
 use crate::document::read;
 use crate::section::SECTIONS;
 
+mod environment;
 mod named;
 
+pub use environment::{environment_file, environment_text};
 pub use named::{cluster_name, slice_named};
 
 /// The table a cluster's file declares its nodes in.

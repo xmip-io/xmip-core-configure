@@ -772,6 +772,64 @@ anchors = "tls/anchors.pem"
   Paths are relative to the configuration file. A node listing Storage
   nodes and naming none of them is refused as it starts, in words.
 
+## Through which proxy a node reaches, and whom it accepts through: `[proxy]`
+
+The owner, 2026-12-09: *Xmip may reach, but firewall and proxy settings
+make the rules for reach of Xmip*, and *Reach or accept*. The proxy every
+crossing of a node reaches through is the infrastructure's: the first of
+these naming one decides, and every crossing reaches within it, never
+around it (ADR-0078; `src/proxy.rs` and the proxy library):
+
+1. **`[proxy] reach`**, where IT names the node's proxy in Xmip's own
+   configuration;
+2. **the environment**: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and
+   `NO_PROXY`, the lower-case name read first, as curl reads them;
+3. **the platform's own setting**: WinHTTP's on Windows
+   (`netsh winhttp show proxy`), `scutil --proxy` on macOS; Linux has none
+   beyond the environment.
+
+Xmip Storage, the operate plane and the cluster's other planes are inside
+the cluster and reached directly.
+
+```toml
+[proxy]
+reach = "http://proxy.example:3128"            # or socks5://; where IT names the node's proxy here
+bypass = ["erp.internal.example", "10.0.0.0/8", ".example.net"]
+user = "xmip"                                   # the proxy's login, where it asks one
+secret = "proxy-login"                          # the secret holding its password
+
+[[proxy.trusted]]
+name = "front door"
+addresses = ["lb1.example", "192.0.2.0/28"]     # names resolved as the node starts
+tells = "proxy-protocol"                        # forwarded, x-forwarded-for or proxy-protocol
+tls = "xmip"                                    # where TLS from the far end ends: xmip or proxy
+```
+
+- **`reach`**: `http://host:port` (HTTP CONNECT) or `socks5://host:port`,
+  never a login in the URL, which is refused without quoting it. TLS to the
+  proxy itself is open problem 470; TLS to the far end is Xmip's own, end
+  to end, through either.
+- **`bypass`**: the far ends let past the proxy, as `NO_PROXY` writes them:
+  a name and every name under it, `.name` for those under it alone, a
+  `*`-pattern, an address or a network, each with `:port` where it is one
+  port's alone, and `*` for every far end.
+- **`user`** and **`secret`**: both or neither, and only with `reach`. The
+  password is the secret's, set with
+  `Set-XmipSecret -Name proxy-login -Kind password -Value $Password` and
+  read from Xmip Storage as each tunnel opens; never written here.
+- **`[[proxy.trusted]]`**: the reverse proxies and load balancers trusted
+  in front of the node's Receive Locations, declared once. A connection
+  from one that tells by the PROXY protocol v2 is for the far end its
+  header names, and is refused where the header is not there; a request
+  from one that writes `Forwarded` (RFC 7239) or `X-Forwarded-For` is
+  identified by the first hop that is no trusted proxy (the ip identifier).
+  A header can be read only where TLS ends at the proxy, `tls = "proxy"`.
+  In the cluster's file, entries merge by `name` as other named tables do.
+
+The Proxy Report sets these beside what the configuration needs to reach and
+accept: each outbound crossing reached through a proxy, bypassing it, or
+directly, and each inbound crossing accepted through a trusted proxy or not.
+
 ## Where each data domain is kept: `[runtime]`, `[administration]`, `[audit]`
 
 Xmip Storage keeps three databases, one to each data domain, and each is a

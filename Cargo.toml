@@ -32,6 +32,9 @@ context = { workspace = true }
 # A Location's address as a URI writes it (net::Target), read once for the
 # estate: its scheme chooses the transport (ADR-0064, amendment 2026-10-28).
 net = { workspace = true }
+# The proxy settings and the trusted proxies `[proxy]` reads its words into
+# (`proxy`; ADR-0078).
+proxy = { workspace = true }
 # The stages a compiled unit serves are the message path's, read by node's
 # Stage and never listed again (ADR-0066, amendment 2026-10-22).
 node = { workspace = true }

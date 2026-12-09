@@ -42,6 +42,7 @@ pub mod party;
 pub mod placed;
 pub mod port;
 pub mod presenting;
+pub mod proxy;
 pub mod section;
 pub mod service;
 pub mod settings;
@@ -65,6 +66,7 @@ pub use entry::subscription_entry;
 pub use modules::ModuleConfiguration;
 pub use operate::OperateConfiguration;
 pub use party::{PartyConfiguration, PartyIdentity};
+pub use proxy::{ProxyConfiguration, TrustedProxyConfiguration};
 pub use port::{
     Depth, DesignedReceiveLocation, DesignedReceivePort, DesignedSendPort, DesignedWorkProcess,
     Failover, OnFailure, Retry, takes_large,
@@ -203,6 +205,12 @@ pub struct XmipConfigurationDocument {
     /// Absent, the node serves none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operate: Option<OperateConfiguration>,
+    /// `[proxy]`: the proxy IT names for the node here, where it names one
+    /// here rather than in the machine's settings, and the reverse proxies
+    /// trusted in front of its Receive Locations ([`proxy`], ADR-0078).
+    /// Absent, the machine's settings alone, and no proxy trusted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxy: Option<ProxyConfiguration>,
 }
 
 impl XmipConfigurationDocument {
