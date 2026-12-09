@@ -60,17 +60,16 @@ mod tests {
 
     #[test]
     fn an_environment_file_is_named_by_its_key_and_read_from_beside_the_cluster() {
-        let folder = std::env::temp_dir().join(format!("xmip-environment-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).expect("a folder");
+        let folder = file::temporary::Folder::new("environment");
         std::fs::write(folder.join("proxies.toml"), "said = true\n").expect("written");
         let cluster = "[environment]\nproxy = \"proxies.toml\"\nfirewall = 7\n";
         let path = folder.join("cluster.xmip");
 
-        let (file, text) = environment_text(cluster, "proxy", &path)
+        let (named, text) = environment_text(cluster, "proxy", &path)
             .expect("read")
             .expect("named");
         assert_eq!(
-            (file, text.as_str()),
+            (named, text.as_str()),
             (folder.join("proxies.toml"), "said = true\n")
         );
         assert_eq!(environment_file(cluster, "absent"), Ok(None));
@@ -82,6 +81,5 @@ mod tests {
         let missing = "[environment]\nproxy = \"gone.toml\"\n";
         let unread = environment_text(missing, "proxy", &path).expect_err("no file");
         assert!(unread.contains("gone.toml"), "{unread}");
-        std::fs::remove_dir_all(&folder).expect("removed");
     }
 }

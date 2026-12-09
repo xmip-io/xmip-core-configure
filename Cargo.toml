@@ -56,6 +56,11 @@ process = { workspace = true }
 # its levels are said in (`presenting`; ADR-0019 clause 3).
 send = { workspace = true }
 
+[dev-dependencies]
+# A test's own folder, removed when it is dropped (`file::temporary`;
+# ADR-0021, amendment 2026-11-19).
+file = { workspace = true, features = ["test-support"] }
+
 [features]
 # The test cluster every Rust test takes its cluster's and nodes' names from
 # (`fixture`, the Reference Environment), placed once in the lowest layer that
