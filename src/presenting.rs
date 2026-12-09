@@ -52,6 +52,11 @@ use crate::{ConfiguredLocation, DesignedSendPort, SendPortGroup, XmipConfigurati
 /// Party under whose `send` identities they present.
 pub const PARTY: &str = "party";
 
+/// The name Xmip's own certificate is read under, the one the Xmip Sending
+/// Process presents: the node's `[operate]` certificate, never a secret of
+/// the Administration Database.
+pub const OWN: &str = "operate.certificate";
+
 /// What a Location's `party` means, as an editor's hover shows it.
 pub const LOCATION_PARTY: &str = "The Party whose send identities this Send Location presents \
      to the party it connects to, by its name in [[parties]]: each identity the Party \
@@ -286,8 +291,9 @@ pub fn problems(document: &XmipConfigurationDocument, bound: &Bound) -> Vec<Stri
 }
 
 /// Why `party`, among `parties`, presents nothing on a send, completing a
-/// sentence: none where it is declared and holds a `send` identity.
-fn sending(parties: &[PartyConfiguration], party: &str) -> Option<&'static str> {
+/// sentence: none where it is declared and holds a `send` identity. What
+/// the Dependency Report's walk finds a Party by too (`crate::dependency`).
+pub(crate) fn sending(parties: &[PartyConfiguration], party: &str) -> Option<&'static str> {
     match parties.iter().find(|declared| declared.name == party) {
         None => Some("which [[parties]] does not declare"),
         Some(declared) => (!declared

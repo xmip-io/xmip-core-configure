@@ -186,6 +186,25 @@ node each it runs as its design's `module`, `unit` and settings, started
 words naming the requirement, every node considered and the work, never
 left unplaced.
 
+Four readings of a cluster's file whole are what the Resilience,
+Security and Dependency Reports present (ADR-0072 and ADR-0022, amendments
+2026-12-09), each called by the report crate and never copied.
+`placed::running::runs` says where each piece of work runs: on the node
+its binding names where the file binds its work by hand, else where the
+one placement puts it, with the work no node takes and why
+(`placed::placing`, `placed::refused`). `redundancy::of` gives how many
+of each part stand: each role with the nodes declaring it, the Storage
+nodes `[storage] nodes` lists, each piece of work with the nodes able to
+take it and those it runs on, and each Send Port's Send Locations with its
+failover. `residence::of` gives the identity contexts each node's work runs
+under, the mechanisms handed in, for `xcore::Residency` to evaluate
+ADR-0022's clauses 3 and 4 on, with the work whose context the file does
+not say and why (`residence::Why`). `dependency::of` walks each
+Application: everything it connects, each connection, and each gap
+(`dependency::Gap`) — a design its node refuses, work no node takes, a
+step no Subscription routes to, a module a Work Process's node is not
+given, a Party that presents nothing.
+
 The designer's view of an Application and of the cluster's file, and every
 edit it makes, are xmip-core-operate's `design`, reached by the VS Code
 extension's language server and the Operation Desktop through its library
