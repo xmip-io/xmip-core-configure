@@ -1,5 +1,5 @@
 //! `[store]`: the key store an embedded Storage node's records are sealed
-//! under (ADR-0018, amendments 2026-09-30 and 2026-10-03).
+//! under (ADR-0018, amendments 2026-09-30 and 2026-10-01).
 //!
 //! A node with no Storage node listed in `[storage]` is its own embedded
 //! Storage node (`deployment-model.md` section 3), and Xmip encrypts its
