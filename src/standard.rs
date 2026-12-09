@@ -216,11 +216,10 @@ mod tests {
 
     #[test]
     fn a_script_in_javascript_is_refused_by_name() {
-        let given = |runtime: &str| vec![("runtime".to_string(), Given::Text(runtime.to_string()))];
-        assert!(
-            refusals("Script", &given("javascript"))[0].contains("JavaScript is not a runtime")
-        );
-        assert!(refusals("Script", &given("powershell")).is_empty());
-        assert!(refusals("Convert", &given("javascript")).is_empty());
+        use xcore::settings::given;
+        let javascript = [given("runtime", "javascript")];
+        assert!(refusals("Script", &javascript)[0].contains("JavaScript is not a runtime"));
+        assert!(refusals("Script", &[given("runtime", "powershell")]).is_empty());
+        assert!(refusals("Convert", &javascript).is_empty());
     }
 }
