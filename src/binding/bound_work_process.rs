@@ -1,4 +1,4 @@
-//! A Work Process an Xmip Application declares, bound to a node that runs
+//! A Work Process a Xmip Application declares, bound to a node that runs
 //! it (ADR-0056 and ADR-0066, amendments 2026-11-13): placed by its stage
 //! on every node serving the process stage (`crate::placed`), each binding
 //! naming it and one such node, the nodes sharing its turns through Xmip

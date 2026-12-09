@@ -16,7 +16,7 @@
 //! keys = "/opt/xmip/data/key"
 //! ```
 //!
-//! A relative path is relative to the configuration file, as an Xmip
+//! A relative path is relative to the configuration file, as a Xmip
 //! Application's `document` is. The default is under the node's data
 //! directory, `[service] data` ([`crate::ServiceConfiguration::data`]): the
 //! platform's key store (ADR-0063 clause 4, amendment 2026-12-06) — DPAPI

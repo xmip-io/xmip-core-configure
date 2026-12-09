@@ -255,7 +255,7 @@ writes the node `node` its configuration document, which
   common name is one (ADR-0034, amendment 2026-12-06).
 - **A node the cluster does not declare is refused**, naming the
   `[nodes.<name>]` tables it does.
-- **An Xmip Application section goes to the nodes that bind it**: a
+- **A Xmip Application section goes to the nodes that bind it**: a
   node's slice keeps the `[[xmip_applications]]` entries its bindings —
   the cluster's shared `[[applications]]` and its own — name, and no
   other.

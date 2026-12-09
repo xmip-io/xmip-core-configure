@@ -21,7 +21,7 @@ toml = "1.2.1"
 toml_edit = { version = "0.25.19", features = ["serde"] }
 abi = { workspace = true }
 # A Subscription, its filter and where it routes are route's, read here from
-# an Xmip Application and never modelled again (ADR-0064).
+# a Xmip Application and never modelled again (ADR-0064).
 route = { workspace = true }
 # A Location's settings are read through the declaration its technology
 # makes of them (xcore::settings, ADR-0064 amendment 2026-09-26): the shape is
