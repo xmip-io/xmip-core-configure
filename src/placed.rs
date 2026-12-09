@@ -100,21 +100,38 @@ pub struct Placement {
 }
 
 impl Placement {
-    /// Its name as a folder's, or a far end user's: lower case, every
-    /// character but a letter or a digit a dash.
+    /// Its name as a folder's, or a far end user's ([`folded`]).
     #[must_use]
     pub fn folded(&self) -> String {
-        self.name
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() {
-                    c.to_ascii_lowercase()
-                } else {
-                    '-'
-                }
-            })
-            .collect()
+        folded(&self.name)
     }
+}
+
+/// A Location's name as a folder's, a far end user's, and the path its
+/// firewall opening names: lower case, every character but a letter or a
+/// digit a dash.
+#[must_use]
+pub fn folded(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
+/// What stands between a node and the Parties' far ends where its
+/// environment declares one: the far end it lets a Location placed on the
+/// node reach, or be reached by. Placement never reads one; it binds each
+/// Location through it ([`far_ends::bound`]), and a firewall is one
+/// (`xmip-core-firewall`; ADR-0072, amendment 2026-12-09).
+pub trait Gate {
+    /// The far end `placement` goes to behind it, as it crosses: none where
+    /// nothing names one, and the far end of its turn is taken.
+    fn opens(&self, placement: &Placement) -> Option<&str>;
 }
 
 /// How one placement is bound: the address, whose scheme chooses the
@@ -331,8 +348,9 @@ fn with_port(host: &str) -> String {
 
 /// `cluster` with every Application it designs placed over `present` and
 /// bound over the Parties' far ends `far_ends`, each Receive Location
-/// listening on its node where `listening` ([`far_ends::bound`]): the file
-/// `xmip-service --slice --bind` slices. One far end serves every Location.
+/// listening on its node where `listening`, behind `gate` where the file
+/// names one, its firewall ([`far_ends::bound`]): the file `xmip-service
+/// --slice --bind` slices. One far end serves every Location.
 ///
 /// # Errors
 ///
@@ -342,12 +360,13 @@ pub fn at_far_ends(
     present: &[String],
     far_ends: &[String],
     listening: bool,
+    gate: Option<&dyn Gate>,
 ) -> Result<String, String> {
     if far_ends.is_empty() {
         return Err("no far end is named to bind the Locations to".to_string());
     }
     let placed = placements(cluster, &self::present(cluster, present)?)?;
-    let bound = far_ends::bound(&placed, far_ends, listening);
+    let bound = far_ends::bound(&placed, far_ends, listening, gate);
     let binding = |placement: &Placement| {
         bound.iter().find(|(one, _)| one == placement).map_or_else(
             || far_end(&far_ends[0])(placement),
@@ -567,7 +586,7 @@ mod tests {
             )
         );
         assert_eq!(
-            at_far_ends(&text, &two, &["10.77.0.1".to_string()], false)
+            at_far_ends(&text, &two, &["10.77.0.1".to_string()], false, None)
                 .expect_err("refused the same"),
             refused,
             "--slice --bind refuses as the placement does"
@@ -580,7 +599,8 @@ mod tests {
     #[test]
     fn the_far_end_binds_each_as_a_user_of_its_own_and_every_node_slices() {
         let (text, names) = file(ROLES);
-        let whole = at_far_ends(&text, &names, &["10.77.0.1".to_string()], false).expect("placed");
+        let whole =
+            at_far_ends(&text, &names, &["10.77.0.1".to_string()], false, None).expect("placed");
         let parsed: toml::Table = whole.parse().expect("TOML");
         let bound = &parsed["applications"][0];
         let first = &bound["receive_locations"][0];
@@ -628,7 +648,8 @@ mod tests {
     fn the_far_end_binds_exactly_what_the_placement_places() {
         let (text, names) = file(ROLES);
         let placed = placements(&text, &present(&text, &names).expect("declared")).expect("placed");
-        let whole = at_far_ends(&text, &names, &["10.77.0.1".to_string()], false).expect("placed");
+        let whole =
+            at_far_ends(&text, &names, &["10.77.0.1".to_string()], false, None).expect("placed");
         let parsed: toml::Table = whole.parse().expect("TOML");
         let bound = &parsed["applications"][0];
         let mut written = Vec::new();

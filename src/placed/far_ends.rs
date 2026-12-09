@@ -6,9 +6,14 @@
 //! listens, it fetches from the far end of its turn. A Send Port puts on the
 //! far end of its turn. The turn is one rule, [`far_end_of`], which the
 //! System Tests and the Systems Tests drive their far ends by, as local
-//! processes and on virtual machines alike.
+//! processes and on virtual machines alike. Behind a firewall the turn
+//! gives way to the opening (the owner, 2026-12-08: *The External TXn's
+//! should send in to the Internal RXn's. Should be the same on the TX side
+//! of Xmip*): a Location goes to the far end its [`Gate`] opens it to, its
+//! node's opening of its path, and to the far end of its turn only where
+//! none does.
 
-use super::{Binding, Placed, Placement, far_end};
+use super::{Binding, Gate, Placed, Placement, far_end};
 
 /// The port the first Receive Location listens on where the far ends push to
 /// it; each next one placed listens on the next.
@@ -29,13 +34,15 @@ pub const fn far_end_of(at: usize, count: usize) -> usize {
 /// `far_ends`: a Receive Location listening over HTTP on its node, on the
 /// next port from [`LISTENING_PORT`], where `listening`, else fetching
 /// from the far end of its turn; a Send Port putting on the far end of its
-/// turn, a user of its own there ([`far_end`]). A Work Process is bound by
-/// nothing and is left out.
+/// turn, a user of its own there ([`far_end`]); behind `gate`, the far end
+/// it opens the Location to. A Work Process is bound by nothing and is left
+/// out.
 #[must_use]
 pub fn bound(
     placements: &[Placement],
     far_ends: &[String],
     listening: bool,
+    gate: Option<&dyn Gate>,
 ) -> Vec<(Placement, Binding)> {
     let (mut receive, mut send) = (0_usize, 0_usize);
     let mut bound = Vec::new();
@@ -60,9 +67,12 @@ pub fn bound(
                 } else {
                     &mut send
                 };
-                let host = far_ends
-                    .get(far_end_of(*turn, far_ends.len()))
-                    .map_or("", String::as_str);
+                let opened = gate.and_then(|gate| gate.opens(placement));
+                let host = opened.unwrap_or_else(|| {
+                    far_ends
+                        .get(far_end_of(*turn, far_ends.len()))
+                        .map_or("", String::as_str)
+                });
                 *turn += 1;
                 far_end(host)(placement)
             }
@@ -107,7 +117,7 @@ mod tests {
             placement(Placed::Process, "Approval", node(4)),
         ];
         let far_ends = ["receiver-a".to_string(), "receiver-b".to_string()];
-        let bound = bound(&placements, &far_ends, true);
+        let bound = bound(&placements, &far_ends, true, None);
         let addresses: Vec<&str> = bound.iter().map(|(_, one)| one.address.as_str()).collect();
         assert_eq!(
             addresses,
@@ -122,8 +132,50 @@ mod tests {
         assert!(!bound[1].1.accepting && bound[1].1.secret.is_some());
         // Not listening, a Receive Location fetches from the far end of its
         // turn as a Send Port puts on its own: one far end serves them all.
-        let fetching = super::bound(&placements, &far_ends[..1], false);
+        let fetching = super::bound(&placements, &far_ends[..1], false, None);
         assert_eq!(fetching[0].1.address, "sftp://orders-in@receiver-a:7422");
         assert!(fetching[0].1.accepting);
+    }
+
+    /// A gate opening each Location named here to a far end of its own, as
+    /// a firewall's openings do (`xmip-core-firewall`).
+    struct Opened(Vec<(&'static str, &'static str)>);
+
+    impl Gate for Opened {
+        fn opens(&self, placement: &Placement) -> Option<&str> {
+            self.0
+                .iter()
+                .find(|(name, _)| *name == placement.name)
+                .map(|(_, far_end)| *far_end)
+        }
+    }
+
+    /// Behind a gate each Location goes to the far end it opens it to,
+    /// whatever its turn; one it opens to none keeps its turn.
+    #[test]
+    fn behind_a_gate_a_location_goes_to_the_far_end_it_opens_it_to() {
+        let cluster = crate::fixture::test_cluster();
+        let receiving = cluster.with_role("receiving").name.as_str();
+        let sending = cluster.with_role("sending").name.as_str();
+        let gate = Opened(vec![
+            ("Orders in", "sender-b"),
+            ("Orders out", "receiver-b"),
+        ]);
+        let placements = [
+            placement(Placed::Receive, "Orders in", receiving),
+            placement(Placed::Send, "Orders out", sending),
+            placement(Placed::Send, "Invoices out", sending),
+        ];
+        let far_ends = ["receiver-a".to_string(), "receiver-c".to_string()];
+        let bound = bound(&placements, &far_ends, false, Some(&gate));
+        let addresses: Vec<&str> = bound.iter().map(|(_, one)| one.address.as_str()).collect();
+        assert_eq!(
+            addresses,
+            [
+                "sftp://orders-in@sender-b:7422",
+                "sftp://orders-out@receiver-b:7422",
+                "sftp://invoices-out@receiver-c:7422",
+            ]
+        );
     }
 }
