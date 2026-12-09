@@ -69,10 +69,16 @@ mod tests {
         let (file, text) = environment_text(cluster, "proxy", &path)
             .expect("read")
             .expect("named");
-        assert_eq!((file, text.as_str()), (folder.join("proxies.toml"), "said = true\n"));
+        assert_eq!(
+            (file, text.as_str()),
+            (folder.join("proxies.toml"), "said = true\n")
+        );
         assert_eq!(environment_file(cluster, "absent"), Ok(None));
         let refused = environment_file(cluster, "firewall").expect_err("no path");
-        assert!(refused.starts_with("[environment] firewall names a file"), "{refused}");
+        assert!(
+            refused.starts_with("[environment] firewall names a file"),
+            "{refused}"
+        );
         let missing = "[environment]\nproxy = \"gone.toml\"\n";
         let unread = environment_text(missing, "proxy", &path).expect_err("no file");
         assert!(unread.contains("gone.toml"), "{unread}");

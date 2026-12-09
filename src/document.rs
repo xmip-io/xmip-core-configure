@@ -18,6 +18,29 @@
 use toml::{Table, Value};
 use toml_edit::{DocumentMut, Item};
 
+/// Which of the two documents a text is. A cluster's `cluster.xmip` declares
+/// its nodes in `[nodes]` ([`crate::cluster`]); everything else is read as a
+/// node's configuration, whose reading says what is wrong with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DocumentKind {
+    /// A node's configuration, [`crate::XmipConfigurationDocument`].
+    Node,
+    /// A cluster's `cluster.xmip`, each node's document sliced from it
+    /// ([`crate::slice`]).
+    Cluster,
+}
+
+/// Which document `source` is, by the table it holds: never by its file's
+/// name.
+#[must_use]
+pub fn document_kind(source: &str) -> DocumentKind {
+    if crate::is_cluster(source) {
+        DocumentKind::Cluster
+    } else {
+        DocumentKind::Node
+    }
+}
+
 /// `text` read as TOML: its root table.
 ///
 /// # Errors

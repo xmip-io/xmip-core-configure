@@ -106,12 +106,18 @@ impl ProxyConfiguration {
                 problems.push(said("is declared twice"));
             }
             named.push(&one.name);
-            if one.addresses.iter().all(|address| address.trim().is_empty()) {
+            if one
+                .addresses
+                .iter()
+                .all(|address| address.trim().is_empty())
+            {
                 problems.push(said("names no `addresses`"));
             }
             let (tells, tls) = (Tells::of(&one.tells), Ends::of(&one.tls));
             if tells.is_none() {
-                problems.push(said("tells by neither forwarded, x-forwarded-for nor proxy-protocol"));
+                problems.push(said(
+                    "tells by neither forwarded, x-forwarded-for nor proxy-protocol",
+                ));
             }
             if tls.is_none() {
                 problems.push(said("ends TLS at neither xmip nor proxy"));
@@ -152,11 +158,14 @@ impl ProxyConfiguration {
     }
 
     /// The trusted proxies, each name among their addresses resolved by
-    /// `resolve`.
+    /// `resolve`. A name that resolves to no address trusts nothing: a
+    /// connection from wherever it would have named is accepted as from its
+    /// far end, never told for, failing closed, and the node starts all the
+    /// same, as it does on a computer of its own where the environment's
+    /// names are not answered.
     ///
     /// # Errors
-    /// Where a word is none ([`Self::problems`]), or a name resolves to no
-    /// address.
+    /// Where a word is none ([`Self::problems`]).
     pub fn trusted(&self, resolve: impl Fn(&str) -> Vec<IpAddr>) -> Result<Trusted, String> {
         let mut proxies = Vec::new();
         for one in &self.trusted {
@@ -170,9 +179,6 @@ impl ProxyConfiguration {
                     continue;
                 }
                 let resolved = resolve(address);
-                if resolved.is_empty() {
-                    return Err(said(format!("names {address}, which resolves to no address")));
-                }
                 networks.extend(
                     resolved
                         .iter()
@@ -213,17 +219,41 @@ mod tests {
             tls = "xmip"
             "#,
         );
-        assert!(configured.problems().is_empty(), "{:?}", configured.problems());
+        assert!(
+            configured.problems().is_empty(),
+            "{:?}",
+            configured.problems()
+        );
         let settings = configured.settings().expect("read").expect("a proxy");
-        assert_eq!(settings.tunnel().map(Proxy::address).as_deref(), Some("proxy.example:3128"));
+        assert_eq!(
+            settings.tunnel().map(Proxy::address).as_deref(),
+            Some("proxy.example:3128")
+        );
         assert_eq!(settings.bypass.entries().len(), 2);
         let resolve = |_: &str| vec!["198.51.100.7".parse().expect("an address")];
         let trusted = configured.trusted(resolve).expect("trusted");
-        let at = trusted.at("198.51.100.7".parse().expect("lb1")).expect("lb1");
+        let at = trusted
+            .at("198.51.100.7".parse().expect("lb1"))
+            .expect("lb1");
         assert_eq!((at.tells, at.tls), (Tells::ProxyProtocol, Ends::Xmip));
-        assert!(trusted.at("192.0.2.9".parse().expect("in the network")).is_some());
-        let unresolved = configured.trusted(|_| Vec::new()).expect_err("no address");
-        assert!(unresolved.contains("lb1.example"), "{unresolved}");
+        assert!(
+            trusted
+                .at("192.0.2.9".parse().expect("in the network"))
+                .is_some()
+        );
+        let unresolved = configured
+            .trusted(|_| Vec::new())
+            .expect("a name trusts nothing");
+        assert!(
+            unresolved
+                .at("198.51.100.7".parse().expect("lb1"))
+                .is_none()
+        );
+        assert!(
+            unresolved
+                .at("192.0.2.9".parse().expect("in the network"))
+                .is_some()
+        );
     }
 
     #[test]

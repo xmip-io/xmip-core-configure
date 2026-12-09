@@ -62,15 +62,16 @@ pub use binding::{
 pub use cluster::{is_cluster, slice, slice_named, slices};
 pub use correlation::Correlation;
 pub use database::DomainConfiguration;
+pub use document::{DocumentKind, document_kind};
 pub use entry::subscription_entry;
 pub use modules::ModuleConfiguration;
 pub use operate::OperateConfiguration;
 pub use party::{PartyConfiguration, PartyIdentity};
-pub use proxy::{ProxyConfiguration, TrustedProxyConfiguration};
 pub use port::{
     Depth, DesignedReceiveLocation, DesignedReceivePort, DesignedSendPort, DesignedWorkProcess,
     Failover, OnFailure, Retry, takes_large,
 };
+pub use proxy::{ProxyConfiguration, TrustedProxyConfiguration};
 pub use section::{ApplicationSection, applications};
 pub use service::{DEFAULT_DATA, ServiceConfiguration, ShortName};
 pub use settings::{Declarations, LocationSettings, location_problems};
@@ -224,29 +225,6 @@ impl XmipConfigurationDocument {
             ("administration", self.administration.as_ref()),
             ("audit", self.audit.as_ref()),
         ]
-    }
-}
-
-/// Which of the two documents a text is. A cluster's `cluster.xmip` declares
-/// its nodes in `[nodes]` ([`cluster`]); everything else is read as a
-/// node's configuration, whose reading says what is wrong with it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DocumentKind {
-    /// A node's configuration, [`XmipConfigurationDocument`].
-    Node,
-    /// A cluster's `cluster.xmip`, each node's document sliced from it
-    /// ([`slice`]).
-    Cluster,
-}
-
-/// Which document `source` is, by the table it holds: never by its file's
-/// name.
-#[must_use]
-pub fn document_kind(source: &str) -> DocumentKind {
-    if is_cluster(source) {
-        DocumentKind::Cluster
-    } else {
-        DocumentKind::Node
     }
 }
 
