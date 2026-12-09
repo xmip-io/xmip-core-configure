@@ -9,8 +9,9 @@ description = "Xmip configuration documents — a node's configuration and the X
 [lib]
 path = "src/lib.rs"
 
-[lints.rust]
-unsafe_code = "forbid"
+# The workspace's lints. Nothing here crosses a C interface.
+[lints]
+workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
