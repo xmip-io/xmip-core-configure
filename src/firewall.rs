@@ -11,14 +11,14 @@
 //! ([`Firewall::agrees`]). The System Tests enforce it as local processes,
 //! where nothing else stands between a far end and a node; on machines
 //! Deploy-XmipEnvironment writes it as the machines' own firewall rules;
-//! and the Firewall Report shows every crossing a node makes, tried here
-//! ([`Firewall::tried`]).
+//! and the Firewall Report shows every crossing a node makes, open or closed
+//! as declared here ([`Firewall::tried`]).
 
 mod crossing;
 #[cfg(test)]
 mod tests;
 
-pub use crossing::{ANY_FAR_END, Crossing, NOT_DECLARED, Tried, crossings};
+pub use crossing::{ANY_FAR_END, Crossing, Declared, NOT_DECLARED, crossings, every_crossing};
 
 use std::fmt;
 use std::path::Path;

@@ -258,7 +258,7 @@ fn a_capability_without_its_opening_or_an_opening_without_its_capability_disagre
 }
 
 #[test]
-fn a_node_s_crossings_are_tried_open_reachable_and_refused() {
+fn a_node_s_crossings_are_declared_open_or_closed() {
     let names = names();
     let firewall = firewall(&names);
     let crossings =
@@ -281,8 +281,8 @@ fn a_node_s_crossings_are_tried_open_reachable_and_refused() {
         [
             row("inbound", "7401", names.operator.as_str(), "open"),
             row("inbound", "orders-from-party-a", "EXT1", "open"),
-            row("inbound", "orders-from-party-a", "EXT2", "refused"),
-            row("outbound", "7443", names.storage.as_str(), "reachable"),
+            row("inbound", "orders-from-party-a", "EXT2", "closed"),
+            row("outbound", "7443", names.storage.as_str(), "open"),
         ]
     );
     assert!(
@@ -316,7 +316,7 @@ fn a_storage_node_opens_to_every_other_and_an_operator_reaches_every_node() {
 }
 
 #[test]
-fn without_a_firewall_a_location_s_crossing_names_any_far_end_and_is_not_tried() {
+fn without_a_firewall_a_location_s_crossing_names_any_far_end_and_is_not_declared() {
     let names = names();
     let crossings = crossings(&cluster(&names), &names.sending, None).expect("crossed");
     let last = crossings.last().expect("the Send Port's");
@@ -324,5 +324,5 @@ fn without_a_firewall_a_location_s_crossing_names_any_far_end_and_is_not_tried()
         (last.peer.as_str(), last.protocol.as_str()),
         (ANY_FAR_END, NOT_DECLARED)
     );
-    assert_eq!(firewall(&names).tried(last).0, Tried::NotTried);
+    assert_eq!(firewall(&names).tried(last).0, Declared::NotDeclared);
 }

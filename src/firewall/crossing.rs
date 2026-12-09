@@ -45,68 +45,54 @@ impl Crossing {
     }
 }
 
-/// What trying a crossing found.
+/// What the firewall declares of a crossing: open or closed, or nothing
+/// where no firewall is declared or no far end is named on its side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tried {
-    /// Inbound, and let through.
+pub enum Declared {
+    /// Let through: an opening names it, or it stays inside the cluster.
     Open,
-    /// Outbound, and let through.
-    Reachable,
-    /// Refused by the firewall.
-    Refused,
-    /// Not tried: no firewall is declared, or no far end is named.
-    NotTried,
+    /// Shut: no opening names it.
+    Closed,
+    /// No firewall is declared, or no far end is named on its side.
+    NotDeclared,
 }
 
-impl Tried {
-    /// Each, in the order a tally counts them.
-    pub const ALL: [Self; 4] = [Self::Open, Self::Reachable, Self::Refused, Self::NotTried];
-
+impl Declared {
     /// Its words, as every answer says it.
     #[must_use]
     pub const fn words(self) -> &'static str {
         match self {
             Self::Open => "open",
-            Self::Reachable => "reachable",
-            Self::Refused => "refused",
-            Self::NotTried => "not tried",
-        }
-    }
-
-    /// What was let through, by direction.
-    const fn through(direction: Direction) -> Self {
-        match direction {
-            Direction::Inbound => Self::Open,
-            Direction::Outbound => Self::Reachable,
+            Self::Closed => "closed",
+            Self::NotDeclared => "not declared",
         }
     }
 }
 
 impl Firewall {
-    /// `crossing` tried as the firewall meets it, and what was found in a
-    /// sentence.
+    /// What the firewall declares of `crossing`, and why in a sentence.
     #[must_use]
-    pub fn tried(&self, crossing: &Crossing) -> (Tried, String) {
+    pub fn tried(&self, crossing: &Crossing) -> (Declared, String) {
         let (from, to) = crossing.ends();
         let at = format!("{} {}", crossing.protocol, crossing.place);
         if crossing.inside {
             let said =
                 format!("{from} reaches {to} over {at} inside the cluster, no firewall between");
-            return (Tried::through(crossing.direction), said);
+            return (Declared::Open, said);
         }
         if crossing.peer == ANY_FAR_END {
-            let said = "no far end is named on this side, so nothing was tried".to_string();
-            return (Tried::NotTried, said);
+            let said = "no far end is named on this side, so no opening is declared".to_string();
+            return (Declared::NotDeclared, said);
         }
         match self.let_through(from, to, &crossing.place) {
             Ok(opening) => (
-                Tried::through(crossing.direction),
+                Declared::Open,
                 format!(
                     "{from} reaches {to} over {at}: {} lets it through",
                     opening.capability
                 ),
             ),
-            Err(refused) => (Tried::Refused, refused),
+            Err(refused) => (Declared::Closed, refused),
         }
     }
 }
@@ -212,6 +198,19 @@ pub fn crossings(
         }
     }
     Ok(found)
+}
+
+/// Every crossing each node of the cluster's file `cluster` makes, node by
+/// node in the order the file declares them ([`crossings`]).
+///
+/// # Errors
+/// Where the file does not read or its work is not placed.
+pub fn every_crossing(cluster: &str, firewall: Option<&Firewall>) -> Result<Vec<Crossing>, String> {
+    let mut every = Vec::new();
+    for node in cluster::nodes(cluster)? {
+        every.extend(crossings(cluster, &node, firewall)?);
+    }
+    Ok(every)
 }
 
 /// The crossings of one Location placed on `node`: one for each far end
