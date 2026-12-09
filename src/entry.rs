@@ -45,6 +45,8 @@ pub fn subscription_entry(source: &str, application: &str, id: &str) -> Option<S
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     const ORDERS: &str = "[[xmip_applications]]\nname = \"Orders\"\n\n\
@@ -64,7 +66,7 @@ mod tests {
         assert!(billing.contains("# the finance system's"), "{billing}");
         assert!(!billing.contains("archive"), "{billing}");
         assert_eq!(subscription_entry(ORDERS, "Orders", "shipping"), None);
-        assert!(subscription_entry(ORDERS, "Invoices", "shipping").is_some());
+        assert_matches!(subscription_entry(ORDERS, "Invoices", "shipping"), Some(_));
         assert_eq!(subscription_entry("not = [toml", "Orders", "billing"), None);
     }
 

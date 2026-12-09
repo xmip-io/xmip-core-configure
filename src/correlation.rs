@@ -2,7 +2,7 @@
 //! whole cluster (ADR-0024 and ADR-0066, amendments 2026-10-22).
 //!
 //! The owner, 2026-10-22: *Correlations should be definable, like in
-//! BizTalk*; *As long as the correlation sets are cluster wide*; *A default
+//! `BizTalk`*; *As long as the correlation sets are cluster wide*; *A default
 //! correlation set is its receive location name. … If I want to open up
 //! for parallelism I can use context values like Receive Port, Work
 //! Process, Send Port, Message and Journey context values. I can widen and
@@ -196,48 +196,43 @@ pub fn bound_problems(
     bound: &crate::Bound,
     work_processes: &[(String, String)],
 ) -> Vec<String> {
-    let named = named_points(bound, work_processes);
-    let named: Vec<(&str, &str, &str)> = named
-        .iter()
-        .map(|(kind, name, set)| (*kind, name.as_str(), set.as_str()))
-        .collect();
-    let mut problems = problems(sets, &named);
+    let mut problems = problems(sets, &named_points(bound, work_processes));
     problems.extend(crossing(bound, work_processes));
     problems
 }
 
 /// Every point of `bound` naming a Correlation, and each Work Process
 /// of `work_processes`: the point's kind, its name and the set.
-fn named_points(
-    bound: &crate::Bound,
-    work_processes: &[(String, String)],
-) -> Vec<(&'static str, String, String)> {
+fn named_points<'a>(
+    bound: &'a crate::Bound,
+    work_processes: &'a [(String, String)],
+) -> Vec<(&'static str, &'a str, &'a str)> {
     let mut named = Vec::new();
     for port in &bound.receive_ports {
         if let Some(set) = &port.correlation {
-            named.push(("Receive Port", port.name.clone(), set.clone()));
+            named.push(("Receive Port", port.name.as_str(), set.as_str()));
         }
         for location in &port.receive_locations {
             if let Some(set) = &location.correlation {
-                named.push(("Receive Location", location.name.clone(), set.clone()));
+                named.push(("Receive Location", location.name.as_str(), set.as_str()));
             }
         }
     }
     for group in &bound.send_port_groups {
         if let Some(set) = &group.correlation {
-            named.push(("Send Port Group", group.name.clone(), set.clone()));
+            named.push(("Send Port Group", group.name.as_str(), set.as_str()));
         }
     }
     for port in &bound.designed_send_ports {
         if let Some(set) = &port.correlation {
-            named.push(("Send Port", port.name.clone(), set.clone()));
+            named.push(("Send Port", port.name.as_str(), set.as_str()));
         }
     }
     for (name, set) in &bound.send_location_sets {
-        named.push(("Send Location", name.clone(), set.clone()));
+        named.push(("Send Location", name.as_str(), set.as_str()));
     }
     for (name, set) in work_processes {
-        named.push(("Work Process", name.clone(), set.clone()));
+        named.push(("Work Process", name.as_str(), set.as_str()));
     }
     named
 }

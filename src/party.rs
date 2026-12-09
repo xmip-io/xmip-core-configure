@@ -19,7 +19,7 @@
 //! [`parties`], for a reader that holds a cluster's file and no node.
 //!
 //! **A Party's identifier is written with it** (the owner, 2026-10-19): a
-//! UUIDv7, minted once when the Party is written ([`PartyConfiguration::new`])
+//! `UUIDv7`, minted once when the Party is written ([`PartyConfiguration::new`])
 //! and never derived from where it stands in the list. Every surface that
 //! writes a Party writes one, and a Party without one is a problem every
 //! node's binding reports, in words ([`problems`]).
@@ -37,7 +37,7 @@
 //! (ADR-0019 clause 1), and a name `accept.party` gives that no Party here
 //! holds is a problem every node's binding reports ([`accepted_problems`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use xcore::{IdGenerator, PartyId, Purpose, UuidV7Generator};
@@ -52,7 +52,7 @@ pub struct PartyConfiguration {
     pub name: String,
     /// The identities the Party is recognized by or presented as.
     pub identities: Vec<PartyIdentity>,
-    /// The identifier the gates know it by, a UUIDv7 written once with the
+    /// The identifier the gates know it by, a `UUIDv7` written once with the
     /// Party: what a verified identity resolves to, what `xmip.party`
     /// holds for a filter and what the audit records. Absent, the Party is
     /// refused in words ([`problems`]). Declared last: the designer's
@@ -82,7 +82,7 @@ pub const PARTIES: &str = "parties";
 /// The key a Party's identifier is written under.
 pub const ID: &str = "id";
 
-/// A Party's identifier, minted now: a UUIDv7, written once with the Party
+/// A Party's identifier, minted now: a `UUIDv7`, written once with the Party
 /// and never again.
 #[must_use]
 pub fn mint() -> PartyId {
@@ -149,6 +149,10 @@ mod purpose {
     /// The words [`PURPOSES`] are written in.
     const WORDS: [&str; 2] = [PURPOSES[0].word(), PURPOSES[1].word()];
 
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde's `with` calls it with a reference to the field"
+    )]
     pub(super) fn serialize<S: Serializer>(purpose: &Purpose, out: S) -> Result<S::Ok, S::Error> {
         out.serialize_str(purpose.word())
     }
@@ -259,7 +263,7 @@ pub fn accepted_problems(
         .collect()
 }
 
-/// Whether `id` is a UUIDv7 (RFC 9562): version 7, the RFC's variant.
+/// Whether `id` is a `UUIDv7` (RFC 9562): version 7, the RFC's variant.
 #[must_use]
 pub const fn is_uuid_v7(id: PartyId) -> bool {
     let value = id.value();
@@ -268,21 +272,21 @@ pub const fn is_uuid_v7(id: PartyId) -> bool {
 
 /// What is wrong with `parties`, one sentence each: a Party without a name,
 /// a name used twice, a Party without an id or with one that is not a
-/// UUIDv7 or another Party's, a Party with no identity, an identity naming
+/// `UUIDv7` or another Party's, a Party with no identity, an identity naming
 /// no mechanism or no value, a `send` identity naming no secret and a
 /// `receive` one naming one, and an identity two Parties hold — it would
 /// resolve to neither.
 #[must_use]
 pub fn problems(parties: &[PartyConfiguration]) -> Vec<String> {
     let mut problems = Vec::new();
-    let mut named = BTreeMap::new();
+    let mut named = BTreeSet::new();
     let mut ids = BTreeMap::new();
     let mut held: BTreeMap<(&str, Purpose, &str), &str> = BTreeMap::new();
     for party in parties {
         let name = party.name.as_str();
         if name.trim().is_empty() {
             problems.push("a Party requires a name".to_string());
-        } else if named.insert(name, ()).is_some() {
+        } else if !named.insert(name) {
             problems.push(format!("the Party '{name}' is declared twice"));
         }
         match party.id {
@@ -343,6 +347,8 @@ pub fn problems(parties: &[PartyConfiguration]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::{PartyConfiguration, PartyIdentity, parties, problems};
     use xcore::{PartyId, Purpose};
 
@@ -395,7 +401,7 @@ mod tests {
             read.iter()
                 .all(|party| party.id.is_some_and(super::is_uuid_v7))
         );
-        assert!(problems(&read).is_empty(), "{:?}", problems(&read));
+        assert_eq!(problems(&read), [] as [String; 0]);
         assert_eq!(
             parties("[service]\nname = \"n\"\n").expect("none"),
             [] as [PartyConfiguration; 0]
@@ -407,7 +413,7 @@ mod tests {
         let error = parties("[[parties]]\nname = \"p\"\n").expect_err("identities");
         assert!(error.contains("identities"), "{error}");
         let unknown = parties("[[parties]]\nname = \"p\"\nidentities = []\nrole = \"x\"\n");
-        assert!(unknown.is_err());
+        assert_matches!(unknown, Err(_));
         let process = parties(
             "[[parties]]\nname = \"p\"\nidentities = [\
              { mechanism = \"kerberos\", purpose = \"process\", value = \"v\" }]\n",
@@ -418,10 +424,7 @@ mod tests {
             "{process}"
         );
         let bare = parties("[[parties]]\nname = \"p\"\nidentities = [\"CN=p\"]\n");
-        assert!(
-            bare.is_err(),
-            "an identity states its mechanism and purpose"
-        );
+        assert_matches!(bare, Err(_), "an identity states its mechanism and purpose");
     }
 
     #[test]
@@ -434,7 +437,7 @@ mod tests {
         let said = problems(&unnamed).join("\n");
         assert!(said.contains("the Party 'p' has no id"), "{said}");
 
-        let mut counted = unnamed.clone();
+        let mut counted = unnamed;
         counted[0].id = Some(PartyId::new(1));
         let said = problems(&counted).join("\n");
         assert!(said.contains("which is not a UUIDv7"), "{said}");

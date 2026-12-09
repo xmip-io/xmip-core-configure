@@ -138,6 +138,8 @@ fn edited(value: &Value) -> Result<toml_edit::Value, String> {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     const KEPT: &str =
@@ -172,7 +174,7 @@ mod tests {
         assert_eq!(keys(text, &["absent"]).expect("TOML"), [] as [String; 0]);
         let inline = "outer = { zulu = 1, golf = 2 }\n";
         assert_eq!(keys(inline, &["outer"]).expect("TOML"), ["zulu", "golf"]);
-        assert!(keys("[outer", &["outer"]).is_err());
+        assert_matches!(keys("[outer", &["outer"]), Err(_));
     }
 
     #[test]

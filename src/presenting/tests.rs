@@ -1,3 +1,5 @@
+use std::assert_matches;
+
 use super::*;
 
 /// The Send Location `name`, its keys `more` beside its address.
@@ -107,7 +109,7 @@ fn a_location_naming_both_or_reached_through_levels_that_disagree_is_refused_in_
         "{said}"
     );
     let decided = presents(&location("Out", "party = \"p\"\n"), &ports, &[]);
-    assert!(decided.is_ok(), "the Location decides before its Ports");
+    assert_matches!(decided, Ok(_), "the Location decides before its Ports");
 
     let agreeing = [
         port("Billing", &["Out"], None),

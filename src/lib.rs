@@ -34,6 +34,7 @@ pub mod database;
 pub mod document;
 pub mod entry;
 #[cfg(any(test, feature = "test-support"))]
+#[expect(clippy::panic, reason = "a fixture fails the test it cannot serve")]
 pub mod fixture;
 pub mod modules;
 pub mod observers;

@@ -20,11 +20,11 @@
 //! key = "tls/node.key"                # its private key
 //! anchors = "tls/cluster-anchor.pem"  # what a surface's certificate reaches
 //! observers = ["CN=watch@example.org"]          # who watches
-//! operators = ['CONTOSO\jane', "CN=jane@example.org"]  # who also acts
+//! operators = ['EXAMPLE\jane', "CN=jane@example.org"]  # who also acts
 //! developers = ["build.example.org"]            # who also builds
-//! admit = ['CONTOSO\xmip-operators']  # who else may open the local endpoint
+//! admit = ['EXAMPLE\xmip-operators']  # who else may open the local endpoint
 //! group = "xmip-operators"            # on Unix, the socket's group; the node's own if left out
-//! relay = ['CONTOSO\xmip-web']        # who may act for a caller it vouches for
+//! relay = ['EXAMPLE\xmip-web']        # who may act for a caller it vouches for
 //! ```
 //!
 //! **Which role a caller holds** is its own, by name (ADR-0009, amendment
@@ -153,9 +153,7 @@ impl OperateConfiguration {
             anchors: given(listen, "anchors", self.anchors.as_deref())?,
         }))
     }
-}
 
-impl OperateConfiguration {
     /// Who may relay and the anchors file their callers' certificates must
     /// reach, where `relay` names anyone.
     ///
@@ -172,9 +170,7 @@ impl OperateConfiguration {
             .ok_or_else(|| "[operate] relay needs anchors".to_string())?;
         Ok(Some((&self.relay, anchors)))
     }
-}
 
-impl OperateConfiguration {
     /// The callers each role's list names, least role first: `observers`,
     /// `operators`, `developers`.
     ///
@@ -214,6 +210,8 @@ fn given<'a>(listen: &str, key: &str, value: Option<&'a str>) -> Result<&'a str,
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     #[test]
@@ -225,10 +223,10 @@ mod tests {
         let wrong: Result<OperateConfiguration, _> = toml::from_str(
             "listen = \"x:1\"\ncertificate = \"c\"\nkey = \"k\"\nanchors = \"a\"\nport = 1\n",
         );
-        assert!(wrong.is_err());
+        assert_matches!(wrong, Err(_));
         // One role for every caller is no key at all.
         let single: Result<OperateConfiguration, _> = toml::from_str("role = \"operator\"\n");
-        assert!(single.is_err());
+        assert_matches!(single, Err(_));
     }
 
     #[test]
@@ -251,7 +249,7 @@ mod tests {
             )
         );
         let blank: OperateConfiguration = toml::from_str("operators = [\" \"]\n").expect("read");
-        assert!(blank.grants().is_err());
+        assert_matches!(blank.grants(), Err(_));
     }
 
     #[test]
@@ -263,10 +261,14 @@ mod tests {
         let neither: OperateConfiguration =
             toml::from_str("operators = [\"CN=jane\"]\n").expect("read");
         assert_eq!(neither.network(), Ok(None));
-        assert!(neither.admit.is_empty(), "nobody else where it says none");
+        assert_eq!(
+            neither.admit,
+            [] as [String; 0],
+            "nobody else where it says none"
+        );
         let admitting: OperateConfiguration =
-            toml::from_str("admit = ['CONTOSO\\xmip-operators', \"xmip\"]\n").expect("read");
-        assert_eq!(admitting.admit, ["CONTOSO\\xmip-operators", "xmip"]);
+            toml::from_str("admit = ['EXAMPLE\\xmip-operators', \"xmip\"]\n").expect("read");
+        assert_eq!(admitting.admit, ["EXAMPLE\\xmip-operators", "xmip"]);
         assert_eq!(admitting.group, None, "the node's own group");
         let grouped: OperateConfiguration =
             toml::from_str("admit = [\"alice\"]\ngroup = \"xmip-operators\"\n").expect("read");

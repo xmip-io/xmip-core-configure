@@ -29,6 +29,8 @@
 
 pub mod far_ends;
 
+use std::fmt::Write as _;
+
 use node::{Requirement, Stage};
 use xcluster::{Candidate, Rotation, Unplaced};
 
@@ -204,13 +206,11 @@ pub fn placements<C: Candidate>(cluster: &str, nodes: &[C]) -> Result<Vec<Placem
                     if kind == Placed::Process {
                         return xcluster::every(requirement, &nodes).map_err(unplaced);
                     }
-                    let at = match rotations.iter().position(|(held, _)| *held == requirement) {
-                        Some(at) => at,
-                        None => {
-                            rotations.push((requirement.clone(), Rotation::new()));
-                            rotations.len() - 1
-                        }
-                    };
+                    let held = rotations.iter().position(|(held, _)| *held == requirement);
+                    let at = held.unwrap_or_else(|| {
+                        rotations.push((requirement.clone(), Rotation::new()));
+                        rotations.len() - 1
+                    });
                     xcluster::place(requirement, &nodes, &rotations[at].1)
                         .map(|one| vec![one])
                         .map_err(unplaced)
@@ -247,47 +247,56 @@ pub fn placements<C: Candidate>(cluster: &str, nodes: &[C]) -> Result<Vec<Placem
 /// Application placed. A Work Process is bound by its name and its node
 /// alone, and `bound` is not asked of it.
 #[must_use]
+#[expect(
+    clippy::let_underscore_must_use,
+    reason = "writing into a String cannot fail"
+)]
 pub fn written(placements: &[Placement], bound: impl Fn(&Placement) -> Binding) -> String {
     let mut text = String::new();
     let mut application: Option<&str> = None;
     for placement in placements {
         if application != Some(placement.application.as_str()) {
             application = Some(&placement.application);
-            text.push_str(&format!(
+            let _ = write!(
+                text,
                 "\n[[applications]]\nname = {}\n",
                 quoted(&placement.application)
-            ));
+            );
         }
         let list = placement.placed.list();
         if placement.placed == Placed::Process {
-            text.push_str(&format!(
+            let _ = write!(
+                text,
                 "\n[[applications.{list}]]\nname = {}\nnode = {}\n",
                 quoted(&placement.name),
                 quoted(&placement.node),
-            ));
+            );
             continue;
         }
         let binding = bound(placement);
-        text.push_str(&format!(
+        let _ = write!(
+            text,
             "\n[[applications.{list}]]\nname = {}\nnode = {}\nstart = true\n\
              address = {}\n",
             quoted(&placement.name),
             quoted(&placement.node),
             quoted(&binding.address),
-        ));
+        );
         if let Some(secret) = &binding.secret {
-            text.push_str(&format!("secret = {}\n", quoted(secret)));
+            let _ = writeln!(text, "secret = {}", quoted(secret));
         }
         if !binding.settings.is_empty() {
-            text.push_str(&format!("[applications.{list}.settings]\n"));
+            let _ = writeln!(text, "[applications.{list}.settings]");
             for (key, value) in &binding.settings {
-                text.push_str(&format!("{key} = {}\n", quoted(value)));
+                let _ = writeln!(text, "{key} = {}", quoted(value));
             }
         }
         if binding.accepting {
-            text.push_str(&format!(
-                "[applications.{list}.accept]\nmechanism = [\"circumstance\"]\ntransport = \"claimed\"\n"
-            ));
+            let _ = writeln!(
+                text,
+                "[applications.{list}.accept]\nmechanism = [\"circumstance\"]\n\
+                 transport = \"claimed\""
+            );
         }
     }
     text
@@ -365,6 +374,8 @@ pub fn quoted(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
     use crate::fixture::test_cluster;
 
@@ -387,10 +398,11 @@ mod tests {
     fn file_in(order: [usize; 5], roles: [&str; 5]) -> (String, [String; 5]) {
         let cluster = test_cluster();
         let names = [0, 1, 2, 3, 4].map(|place| cluster.node(place).name.clone());
-        let nodes: String = order
-            .iter()
-            .map(|at| format!("[nodes.{}]\nroles = \"{}\"\n", names[*at], roles[*at]))
-            .collect();
+        let mut nodes = String::new();
+        for at in order {
+            write!(nodes, "[nodes.{}]\nroles = \"{}\"\n", names[at], roles[at])
+                .expect("a String takes what is written");
+        }
         let text = format!(
             "{nodes}[[xmip_applications]]\nname = \"Orders\"\n\
              [[xmip_applications.receive_ports]]\nname = \"In\"\n\
@@ -588,9 +600,10 @@ mod tests {
             first["address"].as_str(),
             Some("sftp://from-a@10.77.0.1:7422")
         );
-        assert!(first.get("transport").is_none(), "the scheme chooses it");
-        assert!(
-            first["settings"].get("user").is_none(),
+        assert_matches!(first.get("transport"), None, "the scheme chooses it");
+        assert_matches!(
+            first["settings"].get("user"),
+            None,
             "the address names the user"
         );
         assert_eq!(first["secret"].as_str(), Some("far-end.from-a"));
@@ -600,7 +613,7 @@ mod tests {
         );
         let port = &bound["send_ports"][0];
         assert_eq!(port["address"].as_str(), Some("sftp://to-a@10.77.0.1:7422"));
-        assert!(port.get("accept").is_none(), "a Send Port accepts nothing");
+        assert_matches!(port.get("accept"), None, "a Send Port accepts nothing");
         let process = bound["work_processes"]
             .as_array()
             .expect("its Work Processes");

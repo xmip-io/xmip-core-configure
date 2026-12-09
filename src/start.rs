@@ -37,7 +37,7 @@ impl Start {
     /// The start as the node writes it: its value, under a comment saying
     /// what it is.
     #[must_use]
-    pub fn written(&self) -> String {
+    pub fn written(self) -> String {
         format!(
             "# What this node numbers its next start above (ADR-0056, amendment\n\
              # 2026-11-20). Written by the node alone; removed, the next start is\n\
@@ -57,14 +57,17 @@ pub fn start_at(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     #[test]
     fn a_start_comes_back_from_its_text_and_is_kept_beside_the_pin() {
         let start = Start { start: u64::MAX };
         assert_eq!(Start::read(&start.written()), Ok(start));
-        assert!(
-            Start::read("start = 1\nnode = \"x\"\n").is_err(),
+        assert_matches!(
+            Start::read("start = 1\nnode = \"x\"\n"),
+            Err(_),
             "one value"
         );
 

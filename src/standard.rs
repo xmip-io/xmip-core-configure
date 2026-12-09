@@ -10,9 +10,9 @@
 use abi::unit::{ModuleUnit, UnitCapability, UnitDefault, UnitSetting};
 use abi::{ModuleEntrypoint, ModuleIdentity, ModuleManifest, Offline};
 use node::unit::Declaration;
+use xcore::settings::{Fixed, Given, Kind, Presence, Setting};
 
 use crate::modules::ModuleConfiguration;
-use xcore::settings::{Fixed, Given, Kind, Presence, Setting};
 
 /// The standard module's name, as a step entry's `module` names it; a
 /// `[[modules]]` entry may not take it.
@@ -207,7 +207,7 @@ mod tests {
         );
         let (every, shadowing) = with_declared(&[]);
         assert_eq!(every[0].name, "xmip");
-        assert!(shadowing.is_empty());
+        assert_eq!(shadowing, [] as [String; 0]);
     }
 
     #[test]
@@ -216,7 +216,7 @@ mod tests {
         assert!(
             refusals("Script", &given("javascript"))[0].contains("JavaScript is not a runtime")
         );
-        assert!(refusals("Script", &given("powershell")).is_empty());
-        assert!(refusals("Convert", &given("javascript")).is_empty());
+        assert_eq!(refusals("Script", &given("powershell")), [] as [String; 0]);
+        assert_eq!(refusals("Convert", &given("javascript")), [] as [String; 0]);
     }
 }

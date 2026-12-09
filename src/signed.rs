@@ -158,22 +158,23 @@ pub fn message(signed: &str, signature: &Signature) -> Vec<u8> {
 #[must_use]
 pub fn joined(signed: &str, signature: &Signature) -> String {
     let quote = |value: &str| toml::Value::String(value.to_string()).to_string();
-    let mut text = String::from(signed);
-    if !text.is_empty() && !text.ends_with('\n') {
-        text.push('\n');
-    }
-    text.push_str(TABLE);
-    text.push_str(
-        "\n# The cluster's authority signed this file as its cluster's file was\n\
-         # saved; a node runs it only as it was signed (ADR-0031).\n",
-    );
-    text.push_str(&format!("cluster = {}\n", quote(&signature.cluster)));
-    text.push_str(&format!("node = {}\n", quote(&signature.node)));
-    text.push_str(&format!("serial = {}\n", signature.serial));
-    text.push_str(&format!("issued = {}\n", signature.issued));
-    text.push_str(&format!("by = {}\n", quote(&signature.by)));
-    text.push_str(&format!("value = {}\n", quote(&signature.value)));
-    text
+    let ended = if signed.is_empty() || signed.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    format!(
+        "{signed}{ended}{TABLE}\n\
+         # The cluster's authority signed this file as its cluster's file was\n\
+         # saved; a node runs it only as it was signed (ADR-0031).\n\
+         cluster = {}\nnode = {}\nserial = {}\nissued = {}\nby = {}\nvalue = {}\n",
+        quote(&signature.cluster),
+        quote(&signature.node),
+        signature.serial,
+        signature.issued,
+        quote(&signature.by),
+        quote(&signature.value)
+    )
 }
 
 /// The node a slice's text names under `[service]`, read alone so a slice
@@ -188,8 +189,11 @@ pub fn named(text: &str) -> Option<String> {
         .as_str()
         .map(str::to_string)
 }
+
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     fn signature() -> Signature {
@@ -214,9 +218,9 @@ mod tests {
     fn a_file_without_a_signature_is_all_text_and_a_table_with_more_refused() {
         assert_eq!(split("[service]\n").expect("reads"), ("[service]\n", None));
         let more = format!("{}extra = \"x\"\n", joined("", &signature()));
-        assert!(split(&more).is_err());
+        assert_matches!(split(&more), Err(_));
         let fewer = joined("", &signature()).replace("serial = ", "# ");
-        assert!(split(&fewer).is_err(), "a table without its serial");
+        assert_matches!(split(&fewer), Err(_), "a table without its serial");
     }
 
     #[test]
@@ -241,7 +245,7 @@ mod tests {
         }
         let revalued = Signature {
             value: "BB==".to_string(),
-            ..signature.clone()
+            ..signature
         };
         assert_eq!(super::message("[service]\n", &revalued), message);
     }
@@ -256,7 +260,7 @@ mod tests {
         };
         assert_eq!(Pin::read(&pin.written()).expect("reads"), pin);
         let more = format!("{}extra = 1\n", pin.written());
-        assert!(Pin::read(&more).is_err());
+        assert_matches!(Pin::read(&more), Err(_));
     }
 
     #[test]

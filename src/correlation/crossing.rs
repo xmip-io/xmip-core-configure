@@ -14,45 +14,40 @@
 //! path takes in order is an edge; a cycle among them is refused in words,
 //! naming the sets, the paths and the fix.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Bound;
 
 /// One path's sets in the order it takes them, and how a person names it.
-struct Path {
+struct Path<'a> {
     named: String,
-    sets: Vec<String>,
+    sets: Vec<&'a str>,
 }
 
 /// Every path through `bound`, its Work Processes `work_processes` (each
 /// a name and the set it names) among them.
-fn paths(bound: &Bound, work_processes: &[(String, String)]) -> Vec<Path> {
-    let mut receives: Vec<(String, Vec<String>)> = Vec::new();
+fn paths<'a>(bound: &'a Bound, work_processes: &'a [(String, String)]) -> Vec<Path<'a>> {
+    let mut receives: Vec<(String, Vec<&str>)> = Vec::new();
     for port in &bound.receive_ports {
         for location in &port.receive_locations {
             let sets = [&location.correlation, &port.correlation]
                 .into_iter()
                 .flatten()
-                .cloned()
+                .map(String::as_str)
                 .collect();
             receives.push((format!("the Receive Location '{}'", location.name), sets));
         }
     }
-    let mut sends: Vec<(String, Vec<String>)> = Vec::new();
+    let mut sends: Vec<(String, Vec<&str>)> = Vec::new();
     for port in &bound.designed_send_ports {
-        let locations: Vec<&str> = if port.send_locations.is_empty() {
-            vec![port.name.as_str()]
-        } else {
-            port.send_locations.iter().map(String::as_str).collect()
-        };
-        let mut sets: Vec<String> = port.correlation.iter().cloned().collect();
-        for name in locations {
+        let mut sets: Vec<&str> = port.correlation.iter().map(String::as_str).collect();
+        for name in port.leaves_by() {
             sets.extend(
                 bound
                     .send_location_sets
                     .iter()
                     .filter(|(location, _)| location == name)
-                    .map(|(_, set)| set.clone()),
+                    .map(|(_, set)| set.as_str()),
             );
         }
         // Reached by a Group naming a set, the Group's comes first.
@@ -66,17 +61,19 @@ fn paths(bound: &Bound, work_processes: &[(String, String)]) -> Vec<Path> {
                         "the Send Port '{}' by the Send Port Group '{}'",
                         port.name, group.name
                     ),
-                    [vec![set.clone()], sets.clone()].concat(),
+                    std::iter::once(set.as_str())
+                        .chain(sets.iter().copied())
+                        .collect(),
                 ));
             }
         }
         sends.push((format!("the Send Port '{}'", port.name), sets));
     }
-    let mut middles: Vec<(String, Vec<String>)> = vec![(String::new(), Vec::new())];
+    let mut middles: Vec<(String, Option<&str>)> = vec![(String::new(), None)];
     middles.extend(work_processes.iter().map(|(name, set)| {
         (
             format!(" through the Work Process '{name}'"),
-            vec![set.clone()],
+            Some(set.as_str()),
         )
     }));
     let mut every = Vec::new();
@@ -85,7 +82,12 @@ fn paths(bound: &Bound, work_processes: &[(String, String)]) -> Vec<Path> {
             for (send, last) in &sends {
                 every.push(Path {
                     named: format!("{receive}{middle} to {send}"),
-                    sets: [first.clone(), between.clone(), last.clone()].concat(),
+                    sets: first
+                        .iter()
+                        .copied()
+                        .chain(*between)
+                        .chain(last.iter().copied())
+                        .collect(),
                 });
             }
         }
@@ -97,49 +99,47 @@ fn paths(bound: &Bound, work_processes: &[(String, String)]) -> Vec<Path> {
 /// sentence naming the sets, a path taking each order, and the fix.
 #[must_use]
 pub fn crossing(bound: &Bound, work_processes: &[(String, String)]) -> Vec<String> {
+    let paths = paths(bound, work_processes);
     // Each set taken before another, and the first path that does.
-    let mut before: BTreeMap<(String, String), String> = BTreeMap::new();
-    for path in paths(bound, work_processes) {
-        for (at, earlier) in path.sets.iter().enumerate() {
-            for later in &path.sets[at + 1..] {
+    let mut before: BTreeMap<(&str, &str), &str> = BTreeMap::new();
+    for path in &paths {
+        for (at, &earlier) in path.sets.iter().enumerate() {
+            for &later in &path.sets[at + 1..] {
                 if earlier != later {
                     before
-                        .entry((earlier.clone(), later.clone()))
-                        .or_insert_with(|| path.named.clone());
+                        .entry((earlier, later))
+                        .or_insert(path.named.as_str());
                 }
             }
         }
     }
     // Taken before by way of other sets too: a longer cycle crosses as well.
-    let sets: Vec<&String> = before
+    let sets: Vec<&str> = before
         .keys()
-        .flat_map(|(a, b)| [a, b])
-        .collect::<std::collections::BTreeSet<_>>()
+        .flat_map(|&(a, b)| [a, b])
+        .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let mut reach: BTreeMap<(&String, &String), bool> = BTreeMap::new();
-    for (a, b) in before.keys() {
-        reach.insert((a, b), true);
-    }
-    for via in &sets {
-        for from in &sets {
-            for to in &sets {
-                if reach.contains_key(&(*from, *via)) && reach.contains_key(&(*via, *to)) {
-                    reach.insert((*from, *to), true);
+    let mut reach: BTreeSet<(&str, &str)> = before.keys().copied().collect();
+    for &via in &sets {
+        for &from in &sets {
+            for &to in &sets {
+                if reach.contains(&(from, via)) && reach.contains(&(via, to)) {
+                    reach.insert((from, to));
                 }
             }
         }
     }
-    let said = |a: &String, b: &String| {
-        before.get(&(a.clone(), b.clone())).map_or_else(
+    let said = |a: &str, b: &str| {
+        before.get(&(a, b)).map_or_else(
             || format!("paths through other sets take '{a}' before '{b}'"),
             |path| format!("{path} takes '{a}' before '{b}'"),
         )
     };
     let mut problems = Vec::new();
-    for (at, first) in sets.iter().enumerate() {
-        for second in &sets[at + 1..] {
-            if reach.contains_key(&(*first, *second)) && reach.contains_key(&(*second, *first)) {
+    for (at, &first) in sets.iter().enumerate() {
+        for &second in &sets[at + 1..] {
+            if reach.contains(&(first, second)) && reach.contains(&(second, first)) {
                 problems.push(format!(
                     "the Correlations '{first}' and '{second}' are taken in crossing order: \
                      {}, and {}, so Messages of equal keys could each wait for the other for \
@@ -226,6 +226,6 @@ mod tests {
         // A before C (through the Work Process) and C before A nowhere yet.
         assert_eq!(crossing(&bound, &processes), [] as [String; 0]);
         path(&mut bound, ("FromB", "B"), ("ToB", "A"));
-        assert!(!crossing(&bound, &processes).is_empty());
+        assert_ne!(crossing(&bound, &processes), [] as [String; 0]);
     }
 }

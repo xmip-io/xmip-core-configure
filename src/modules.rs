@@ -10,11 +10,11 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Duration;
-use xcore::lock::Locked;
 
 use abi::{ModuleManifest, ModuleUnit, Offline, UnitCapability, UnitDefault, UnitSetting};
 use node::Stage;
 use serde::{Deserialize, Serialize};
+use xcore::lock::Locked;
 use xcore::settings::{Applies, Fixed, Kind, Presence, Setting, Settings, duration};
 
 /// `[[modules]]`: a module the node loads, its manifest, and whether it starts.
@@ -46,7 +46,9 @@ pub fn declared_in(table: &toml::Table) -> Vec<(Vec<String>, ModuleConfiguration
             let listed = top.get("modules").and_then(toml::Value::as_array);
             listed.into_iter().flatten().filter_map(move |module| {
                 let module = ModuleConfiguration::deserialize(module.clone()).ok()?;
-                Some(([at.clone(), vec!["modules".to_string()]].concat(), module))
+                let mut path = at.clone();
+                path.push("modules".to_owned());
+                Some((path, module))
             })
         })
         .filter(|(_, module)| module.name != crate::standard::MODULE)
@@ -179,8 +181,8 @@ fn stage_problems(module: &str, unit: &ModuleUnit) -> Vec<String> {
 pub fn declared(module: &str, unit: &ModuleUnit) -> Result<&'static Settings, String> {
     static MADE: Mutex<BTreeMap<String, &'static Settings>> = Mutex::new(BTreeMap::new());
     let key = format!("{module}\u{0}{unit:?}");
-    let made = &MADE;
-    if let Some(found) = made.locked().get(&key) {
+    let found = MADE.locked().get(&key).copied();
+    if let Some(found) = found {
         return Ok(found);
     }
     let technology = format!("{module} unit {}", unit.name);
@@ -190,15 +192,16 @@ pub fn declared(module: &str, unit: &ModuleUnit) -> Result<&'static Settings, St
         .map(|setting| shaped(&technology, setting))
         .collect::<Result<Vec<_>, _>>()?;
     let shaped: &'static Settings = Box::leak(Box::new(Settings {
-        technology: kept(technology),
+        technology: kept(&technology),
         settings: Box::leak(settings.into_boxed_slice()),
     }));
-    made.locked().insert(key, shaped);
+    MADE.locked().insert(key, shaped);
     Ok(shaped)
 }
 
-fn kept(text: String) -> &'static str {
-    Box::leak(text.into_boxed_str())
+/// `text` kept for the life of the process, as the shape's `'static` text is.
+fn kept(text: &str) -> &'static str {
+    Box::leak(Box::from(text))
 }
 
 /// One declared setting in the shape.
@@ -225,7 +228,7 @@ fn shaped(technology: &str, setting: &UnitSetting) -> Result<Setting, String> {
                 setting
                     .choices
                     .iter()
-                    .map(|choice| kept(choice.clone()))
+                    .map(|choice| kept(choice))
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             ),
@@ -255,10 +258,10 @@ fn shaped(technology: &str, setting: &UnitSetting) -> Result<Setting, String> {
         }
     };
     Ok(Setting {
-        name: kept(setting.name.clone()),
+        name: kept(&setting.name),
         kind,
         presence,
-        meaning: kept(setting.meaning.clone()),
+        meaning: kept(&setting.meaning),
         applies: Applies::Both,
     })
 }
@@ -269,7 +272,7 @@ fn fixed(kind: Kind, default: &UnitDefault) -> Result<Fixed, String> {
         (Kind::Duration, UnitDefault::Text(text)) => {
             duration(text).map(|held: Duration| Fixed::Duration(held))
         }
-        (_, UnitDefault::Text(text)) => Ok(Fixed::Text(kept(text.clone()))),
+        (_, UnitDefault::Text(text)) => Ok(Fixed::Text(kept(text))),
         (_, UnitDefault::Integer(number)) => Ok(Fixed::Integer(*number)),
         (_, UnitDefault::Boolean(flag)) => Ok(Fixed::Boolean(*flag)),
     }
@@ -277,7 +280,10 @@ fn fixed(kind: Kind, default: &UnitDefault) -> Result<Fixed, String> {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
+
     fn unit(settings: Vec<UnitSetting>) -> ModuleUnit {
         ModuleUnit {
             name: "Decompress".into(),
@@ -304,7 +310,7 @@ mod tests {
             1
         );
         let debatch = of(UnitCapability::Debatch, &["receive", "process"]);
-        assert!(stage_problems("m", &debatch).is_empty());
+        assert_eq!(stage_problems("m", &debatch), [] as [String; 0]);
         assert!(serves(&debatch, Stage::Receive) && !serves(&debatch, Stage::Send));
         let sending = stage_problems("m", &of(UnitCapability::Debatch, &["send"]));
         assert!(
@@ -351,7 +357,7 @@ mod tests {
             .read(Applies::Both, &given)
             .expect_err("not a word");
         assert!(refused.to_string().contains("format"), "{refused}");
-        assert!(declared.read(Applies::Both, &[]).is_ok());
+        assert_matches!(declared.read(Applies::Both, &[]), Ok(_));
 
         let again = super::declared(
             "codecs",
