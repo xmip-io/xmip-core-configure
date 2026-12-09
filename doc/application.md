@@ -1,6 +1,6 @@
 # The Xmip Application
 
-An **Xmip Application** is an integration as a developer designs it: its
+A **Xmip Application** is an integration as a developer designs it: its
 routes, and later its transforms and Work Processes, drawn once and deployed to
 whichever nodes run it (ADR-0064, `doc/terminology.md`). It is TOML in the
 repository (ADR-0031), diffed, reviewed and merged like code. The Route view
@@ -8,14 +8,14 @@ of the VS Code designer is a view of this text; a developer may edit either,
 and the other follows.
 
 Developers author it among the sections of the cluster's one `cluster.xmip`,
-as an `[[xmip_applications]]` entry, and nowhere else (ADR-0064 and
+as a `[[xmip_applications]]` entry, and nowhere else (ADR-0064 and
 ADR-0031, amendments 2026-10-03;
 [`cluster-configuration.md`](cluster-configuration.md)); the slice gives it
 to the nodes that bind it, and `parse_application` is its one reading.
 
 The Application holds the design and nothing of an environment. Addresses,
 secrets and which node takes what are the node's, in its **binding**
-(`node-configuration.md`, *Binding an Xmip Application*). What it may say
+(`node-configuration.md`, *Binding a Xmip Application*). What it may say
 is what a piece of its work requires of a node's environment: a Receive
 Location, Work Process or Send Port may name in `requires` the **Node
 capabilities** a node must declare to take it — `["firewall-party-x"]`,

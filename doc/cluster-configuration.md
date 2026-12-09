@@ -255,7 +255,7 @@ writes the node `node` its configuration document, which
   common name is one (ADR-0034, amendment 2026-12-06).
 - **A node the cluster does not declare is refused**, naming the
   `[nodes.<name>]` tables it does.
-- **An Xmip Application section goes to the nodes that bind it**: a
+- **A Xmip Application section goes to the nodes that bind it**: a
   node's slice keeps the `[[xmip_applications]]` entries its bindings —
   the cluster's shared `[[applications]]` and its own — name, and no
   other.
@@ -312,9 +312,15 @@ document holding `[nodes]`, saying it is a cluster's to slice.
   account's own Xmip folder on the machine, never beside the cluster's file
   (ADR-0031, amendment 2026-11-25),
   and written as `<node>/node.xmip` where the desktop keeps them, with the
-  authority's certificate beside it in `<node>/authority/authority.pem`. The node the desktop starts reads its slice there; another
-  node's is written and not shipped, since no Xmip path yet puts a file on
-  another node — desired state, above, slices it on the node.
+  authority's certificate beside it in `<node>/authority/authority.pem`.
+  Writing the slices into that folder is an **export**, never delivery
+  (ADR-0078, *What this settles*; ADR-0031, amendment 2026-12-09): the node
+  the desktop starts reads its slice there, and another node's is carried
+  by a person or a template, since no Xmip path yet puts a file on another
+  node; desired state, above, slices it on the machine the environment is
+  deployed from and ships the slice, never the cluster's file. Delivery
+  over a node's operate listener is decided (ADR-0078 clause 5; open
+  problem 31).
 - **Validation**: `xmip_validate_v1` tells a cluster's file apart by its
   `[nodes]` (`configure::document_kind`) and validates it node by node,
   each problem opening with its node's location,
@@ -333,7 +339,7 @@ different acts with different states (ADR-0031, amendments 2026-10-01 and
 | --- | --- | --- |
 | **Saving** | `cluster.xmip` written, validated by the runtime, and audited | [built, in the assembled service](../../../../doc/architecture/estate-map.md#configuration-saving) |
 | **Slicing** | the file taken apart into each node's `node.xmip`, by the desktop or by desired state | [built, in the assembled service](../../../../doc/architecture/estate-map.md#configuration-saving) |
-| **Delivery** | a slice put on its node, over Xmip's own transport | [decided, not built](../../../../doc/architecture/estate-map.md#configuration-delivery): desired state places the cluster's file and slices it on the node; the desktop delivers only to the node it starts itself |
+| **Delivery** | a slice put on its node, over Xmip's own transport | [decided, not built](../../../../doc/architecture/estate-map.md#configuration-delivery): the signed slice sent to a node's operate listener over mutual TLS from where the cluster's authority is held (ADR-0078 clause 5); today desired state slices on the machine the environment is deployed from and ships the slice with the authority's certificate, never the cluster's file, and the desktop exports every slice to a folder and starts only its own node from it |
 | **Acceptance** | the node validating what it was given and answering accepted or refused | the signature checked against the node's pin as it starts, a slice above the serial seen pinned as seen before anything reads it, and a refused file audited, is built (`runtime::signed`); the node's answer is its record at `<node>/configuration` and `xmip-service --activation`; the answer back to the save is [decided, not built](../../../../doc/architecture/estate-map.md#configuration-delivery) |
 | **Activation** | the node running by it: a changed slice takes effect when what reads it starts again, never mid-flight | a whole node's restart is [built, in the assembled service](../../../../doc/architecture/estate-map.md#configuration-saving): every startup phase and the program's own steps run over the slice, serving nothing, and only then is it kept as the active configuration and served; refused at any step, the node runs its active configuration and tries the slice again at its next start (`runtime::running::activation`; ADR-0031, amendment 2026-11-12); restarting only the threads or Host Services that changed is [decided, not built](../../../../doc/architecture/estate-map.md#configuration-delivery) |
 

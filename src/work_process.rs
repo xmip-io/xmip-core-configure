@@ -1,4 +1,4 @@
-//! `[[work_processes]]`: an Xmip Work Process a node declares and what it
+//! `[[work_processes]]`: a Xmip Work Process a node declares and what it
 //! needs — among it the compiled unit that is its flow
 //! (ADR-0066, amendment 2026-10-22).
 
