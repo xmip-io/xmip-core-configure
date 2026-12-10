@@ -194,6 +194,8 @@ pub fn short_name(text: &str) -> Result<Option<ShortName>, String> {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     #[test]
@@ -282,8 +284,8 @@ mod tests {
             );
             assert_eq!(said(&sliced), Some("Ab".to_string()));
         }
-        assert!(short_name("[service]\nshort_name = 1\n").is_err());
-        assert!(short_name("[service]\nshort_name = \"a b\"\n").is_err());
+        assert_matches!(short_name("[service]\nshort_name = 1\n"), Err(_));
+        assert_matches!(short_name("[service]\nshort_name = \"a b\"\n"), Err(_));
         assert_eq!(said("[service]\n"), None);
     }
 }

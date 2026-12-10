@@ -8,11 +8,11 @@
 //! amendment 2026-10-22).
 
 use abi::unit::{ModuleUnit, UnitCapability, UnitDefault, UnitSetting};
-use abi::{ModuleEntrypoint, ModuleIdentity, ModuleManifest};
+use abi::{ModuleEntrypoint, ModuleIdentity, ModuleManifest, Offline};
 use node::unit::Declaration;
+use xcore::settings::{Fixed, Given, Kind, Presence, Setting};
 
 use crate::modules::ModuleConfiguration;
-use xcore::settings::{Fixed, Given, Kind, Presence, Setting};
 
 /// The standard module's name, as a step entry's `module` names it; a
 /// `[[modules]]` entry may not take it.
@@ -44,13 +44,9 @@ pub fn manifest() -> ModuleManifest {
             version: env!("CARGO_PKG_VERSION").to_string(),
         },
         capabilities: Vec::new(),
-        entrypoint: ModuleEntrypoint {
-            library_path: None,
-            executable_path: None,
-            symbol: None,
-        },
+        entrypoint: ModuleEntrypoint::Nothing,
         units: declarations().into_iter().map(entry).collect(),
-        offline: true,
+        offline: Offline::Works,
     }
 }
 
@@ -122,7 +118,7 @@ fn entry(declaration: &Declaration) -> ModuleUnit {
             .iter()
             .map(|stage| stage.name().to_string())
             .collect(),
-        offline: true,
+        offline: Offline::Works,
         settings: declaration.settings.settings.iter().map(setting).collect(),
     }
 }
@@ -174,7 +170,7 @@ mod tests {
     fn the_standard_module_declares_every_unit_once_soundly_and_offline() {
         let manifest = manifest();
         assert_eq!(manifest.identity.name, "xmip");
-        assert!(manifest.offline);
+        assert_eq!(manifest.offline, Offline::Works);
         let mut names: Vec<&str> = manifest
             .units
             .iter()
@@ -182,7 +178,7 @@ mod tests {
             .collect();
         assert_eq!(names.len(), 13);
         for unit in &manifest.units {
-            assert!(unit.offline, "{}", unit.name);
+            assert_eq!(unit.offline, Offline::Works, "{}", unit.name);
         }
         for declaration in declarations() {
             assert!(
@@ -211,7 +207,7 @@ mod tests {
         );
         let (every, shadowing) = with_declared(&[]);
         assert_eq!(every[0].name, "xmip");
-        assert!(shadowing.is_empty());
+        assert_eq!(shadowing, [] as [String; 0]);
     }
 
     #[test]
@@ -219,7 +215,10 @@ mod tests {
         use xcore::settings::given;
         let javascript = [given("runtime", "javascript")];
         assert!(refusals("Script", &javascript)[0].contains("JavaScript is not a runtime"));
-        assert!(refusals("Script", &[given("runtime", "powershell")]).is_empty());
-        assert!(refusals("Convert", &javascript).is_empty());
+        assert_eq!(
+            refusals("Script", &[given("runtime", "powershell")]),
+            [] as [String; 0]
+        );
+        assert_eq!(refusals("Convert", &javascript), [] as [String; 0]);
     }
 }

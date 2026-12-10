@@ -164,43 +164,18 @@ impl XmipApplication {
             problems.push("a Xmip Application requires a name".to_string());
         }
 
-        for (what, declared) in [
-            (
-                "Receive Port",
-                self.receive_ports
-                    .iter()
-                    .map(|p| p.name.clone())
-                    .collect::<Vec<_>>(),
-            ),
-            (
-                "Receive Location",
-                self.receive_locations
-                    .iter()
-                    .map(|l| l.name.clone())
-                    .collect(),
-            ),
-            (
-                "Work Process",
-                self.work_processes.iter().map(|p| p.name.clone()).collect(),
-            ),
-            (
-                "Send Port",
-                self.send_ports.iter().map(|p| p.name.clone()).collect(),
-            ),
-            (
-                "Send Port Group",
-                self.send_port_groups
-                    .iter()
-                    .map(|g| g.name.clone())
-                    .collect(),
-            ),
-            (
-                "Subscription",
-                self.subscriptions.iter().map(|s| s.id.clone()).collect(),
-            ),
-        ] {
-            once_each(application, what, &declared, &mut problems);
-        }
+        let ports = self.receive_ports.iter().map(|p| p.name.as_str());
+        once_each(application, "Receive Port", ports, &mut problems);
+        let locations = self.receive_locations.iter().map(|l| l.name.as_str());
+        once_each(application, "Receive Location", locations, &mut problems);
+        let processes = self.work_processes.iter().map(|p| p.name.as_str());
+        once_each(application, "Work Process", processes, &mut problems);
+        let sends = self.send_ports.iter().map(|p| p.name.as_str());
+        once_each(application, "Send Port", sends, &mut problems);
+        let groups = self.send_port_groups.iter().map(|g| g.name.as_str());
+        once_each(application, "Send Port Group", groups, &mut problems);
+        let subscriptions = self.subscriptions.iter().map(|s| s.id.as_str());
+        once_each(application, "Subscription", subscriptions, &mut problems);
 
         port::receive_problems(
             application,
@@ -282,12 +257,17 @@ pub fn destination_words(destination: &Subscriber) -> String {
 }
 
 /// Each name present, and present once.
-fn once_each(application: &str, what: &str, names: &[String], problems: &mut Vec<String>) {
+fn once_each<'a>(
+    application: &str,
+    what: &str,
+    names: impl IntoIterator<Item = &'a str>,
+    problems: &mut Vec<String>,
+) {
     let mut seen = BTreeSet::new();
     for name in names {
         if name.trim().is_empty() {
             problems.push(format!("a {what} of '{application}' requires a name"));
-        } else if !seen.insert(name.as_str()) {
+        } else if !seen.insert(name) {
             problems.push(format!(
                 "'{application}' declares the {what} '{name}' twice"
             ));

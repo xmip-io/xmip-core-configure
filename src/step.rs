@@ -151,7 +151,7 @@ impl ConfiguredLocation {
 }
 
 /// A document's five lists.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Steps<'a> {
     pub lists: [&'a [StepEntry]; 5],
 }
@@ -215,6 +215,8 @@ pub fn unrun(
     document: &XmipConfigurationDocument,
     applications: &[XmipApplication],
 ) -> Vec<String> {
+    const ATTACHES: &str = "attaches a Preparation Step, Promotion, Demotion, Transformation \
+                            or Debatch, and this runtime runs no compiled unit yet";
     let bound = document.applications.iter().flat_map(|binding| {
         let receives = binding
             .receive_locations
@@ -226,41 +228,35 @@ pub fn unrun(
         .receive_locations
         .iter()
         .chain(&document.send_locations);
-    let mut attaching: Vec<String> = own
+    let mut unrun: Vec<String> = own
         .chain(bound)
         .filter(|location| !location.attached().is_empty())
-        .map(|location| format!("the Location '{}'", location.name))
+        .map(|location| format!("the Location '{}' {ATTACHES}", location.name))
         .collect();
     for application in applications {
-        let of = |kind: &str, name: &str| format!("the {kind} '{name}' of '{}'", application.name);
+        let of = |kind: &str, name: &str| {
+            format!("the {kind} '{name}' of '{}' {ATTACHES}", application.name)
+        };
         let ports = application.receive_ports.iter();
-        attaching.extend(
+        unrun.extend(
             ports
                 .filter(|port| !port.attached().is_empty())
                 .map(|port| of("Receive Port", &port.name)),
         );
         let receives = application.receive_locations.iter();
-        attaching.extend(
+        unrun.extend(
             receives
                 .filter(|location| !location.attached().is_empty())
                 .map(|location| of("Receive Location", &location.name)),
         );
         let sends = application.send_ports.iter();
-        attaching.extend(
+        unrun.extend(
             sends
                 .filter(|port| !port.attached().is_empty())
                 .map(|port| of("Send Port", &port.name)),
         );
     }
-    attaching
-        .into_iter()
-        .map(|what| {
-            format!(
-                "{what} attaches a Preparation Step, Promotion, Demotion, Transformation or \
-                 Debatch, and this runtime runs no compiled unit yet"
-            )
-        })
-        .collect()
+    unrun
 }
 
 #[cfg(test)]

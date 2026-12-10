@@ -54,27 +54,26 @@ pub fn listed(slice: &mut Table, list: &str, names: &[String]) -> Result<(), Str
     else {
         return Err("[operate] is not a table".to_string());
     };
-    let named = |name: &str| {
+    let granted = |name: &str| {
         LISTS.iter().any(|list| {
             operate
                 .get(*list)
                 .and_then(Value::as_array)
-                .is_some_and(|names| {
-                    names
-                        .iter()
+                .is_some_and(|held| {
+                    held.iter()
                         .filter_map(Value::as_str)
-                        .any(|held| held.trim().eq_ignore_ascii_case(name))
+                        .any(|one| one.trim().eq_ignore_ascii_case(name))
                 })
         })
     };
     let adding: Vec<Value> = names
         .iter()
-        .filter(|name| !named(name))
+        .filter(|name| !granted(name))
         .map(|name| Value::String(name.clone()))
         .collect();
     let Value::Array(held) = operate
         .entry(list)
-        .or_insert_with(|| Value::Array(Vec::new()))
+        .or_insert_with(|| Value::Array(Vec::with_capacity(adding.len())))
     else {
         return Err(format!("[operate] {list} is a list of names"));
     };
@@ -103,6 +102,8 @@ pub fn operated_by(cluster: &str, operators: &[String]) -> Result<String, String
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
     use crate::fixture::test_cluster;
 
@@ -155,7 +156,7 @@ mod tests {
         assert!(!watching.is_empty(), "the test cluster declares one");
         for one in &cluster.nodes {
             let sliced = crate::cluster::slice(&cluster.text, &one.name).expect("slices");
-            assert!(crate::parse_toml(&sliced).is_ok(), "{} reads", one.name);
+            assert_matches!(crate::parse_toml(&sliced), Ok(_), "{} reads", one.name);
             let table: Table = sliced.parse().expect("TOML");
             let observers = table["operate"]["observers"].as_array().expect("observers");
             for name in &watching {

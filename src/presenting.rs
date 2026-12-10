@@ -227,8 +227,8 @@ pub fn ports_delivering(applications: &[XmipApplication]) -> Vec<(String, String
         for port in ports {
             let party = port
                 .leaves_by()
-                .into_iter()
-                .find_map(|location| delivers_to((location, None), ports, groups));
+                .iter()
+                .find_map(|location| delivers_to((location.as_str(), None), ports, groups));
             if let Some(party) = party {
                 delivering.push((port.name.clone(), party));
             }
@@ -246,7 +246,7 @@ fn above(
 ) -> (Option<Named>, Option<Named>) {
     let reaching: Vec<&DesignedSendPort> = ports
         .iter()
-        .filter(|port| port.leaves_by().contains(&name))
+        .filter(|port| port.leaves_by().iter().any(|by| by == name))
         .collect();
     let by_port: Vec<Level<'_>> = reaching
         .iter()

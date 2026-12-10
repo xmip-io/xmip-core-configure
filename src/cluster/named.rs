@@ -66,6 +66,8 @@ pub fn slice_named(cluster: &str, node: &str, name: &str) -> Result<String, Stri
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
     use crate::cluster::ROLES;
     use crate::fixture::test_cluster;
@@ -105,7 +107,7 @@ mod tests {
             Some(other),
             "cluster_name first"
         );
-        assert!(cluster_name("[service]\nshort_name = \"a b\"\n").is_err());
+        assert_matches!(cluster_name("[service]\nshort_name = \"a b\"\n"), Err(_));
     }
 
     /// A cluster's file that declares no name leaves it to the environment
@@ -137,8 +139,9 @@ mod tests {
             refused.contains(&format!("'{name}'")) && refused.contains(&format!("'{other}'")),
             "{refused}"
         );
-        assert!(
-            slice_named(&unnamed, node, " ").is_err(),
+        assert_matches!(
+            slice_named(&unnamed, node, " "),
+            Err(_),
             "no name is no cluster"
         );
     }

@@ -101,6 +101,8 @@ pub fn bound(
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
 
     fn placement(placed: Placed, name: &str, node: &str) -> Placement {
@@ -145,8 +147,10 @@ mod tests {
                 "sftp://invoices-out@receiver-b:7422",
             ]
         );
-        assert!(bound[0].1.accepting && bound[0].1.secret.is_none());
-        assert!(!bound[1].1.accepting && bound[1].1.secret.is_some());
+        assert!(bound[0].1.accepting);
+        assert_matches!(bound[0].1.secret, None);
+        assert!(!bound[1].1.accepting);
+        assert_matches!(bound[1].1.secret, Some(_));
         // Not listening, a Receive Location fetches from the far end of its
         // turn as a Send Port puts on its own: one far end serves them all.
         let fetching = super::bound(&placements, &far_ends[..1], false, None);

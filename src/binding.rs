@@ -238,13 +238,13 @@ pub fn bind(
         let receive = taken(
             &binding.receive_locations,
             &application.receive_locations,
-            |design| &design.name,
+            |design| design.name.as_str(),
             node,
         );
         let send = taken(
             &binding.send_ports,
             &application.send_ports,
-            |design| &design.name,
+            |design| design.name.as_str(),
             node,
         );
         let (processes, unprocessed) =
@@ -325,7 +325,7 @@ struct Taken<'a, T> {
 fn taken<'a, T>(
     locations: &[BoundLocation],
     declared: &'a [T],
-    name_of: impl Fn(&T) -> &String,
+    name_of: impl Fn(&T) -> &str,
     node: &str,
 ) -> Taken<'a, T> {
     let mut taken = Taken {
@@ -334,14 +334,14 @@ fn taken<'a, T>(
         undeclared: Vec::new(),
     };
     for location in locations {
-        let wanted = &location.location.name;
+        let wanted = location.location.name.as_str();
         match declared.iter().find(|design| name_of(design) == wanted) {
             Some(design) if location.node == node => {
                 taken.locations.push(location.location.clone());
                 taken.designs.push(design);
             }
             Some(_) => {}
-            None => taken.undeclared.push(wanted.clone()),
+            None => taken.undeclared.push(wanted.to_owned()),
         }
     }
     taken
@@ -397,6 +397,8 @@ pub fn bound_nodes(bindings: &[ApplicationBinding]) -> Vec<String> {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::fmt::Write as _;
+
     use super::*;
     use crate::fixture::test_cluster;
     use crate::parse_toml;
@@ -563,15 +565,15 @@ filter = "MessageType = 'Order'"
     /// `bound`.
     fn with_work_process(place: usize, bound: &[usize]) -> String {
         let cluster = test_cluster();
-        let binds: String = bound
-            .iter()
-            .map(|at| {
-                format!(
-                    "[[applications.work_processes]]\nname = \"Confirm\"\nnode = \"{}\"\n",
-                    cluster.node(*at).name
-                )
-            })
-            .collect();
+        let mut binds = String::new();
+        for at in bound {
+            write!(
+                binds,
+                "[[applications.work_processes]]\nname = \"Confirm\"\nnode = \"{}\"\n",
+                cluster.node(*at).name
+            )
+            .expect("a String takes what is written");
+        }
         let design = "[[xmip_applications.work_processes]]\nname = \"Confirm\"\n\
                       module = \"confirming\"\nunit = \"confirm\"\n\
                       [xmip_applications.work_processes.settings]\nlimit = \"3\"\n";

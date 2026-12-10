@@ -100,6 +100,7 @@ impl ConfiguredLocation {
     /// # Errors
     ///
     /// In words naming the Location, where the name is not one.
+    #[must_use]
     pub fn secret_name(&self) -> Option<Result<xcore::SecretName, String>> {
         self.secret.as_ref().map(|name| {
             xcore::SecretName::new(name.clone())
@@ -164,6 +165,8 @@ pub fn location_problems(
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
     use crate::parse_toml;
     use xcore::settings::{Kind, Presence, Setting};
@@ -205,17 +208,17 @@ mod tests {
     #[test]
     fn a_secret_is_named_as_a_secret_name_is_and_said_where_it_is_not() {
         let topic = "[send_locations.settings]\ntopic = \"orders\"\n";
-        let named = location(&format!("secret = \"partner-x.out\"\n{topic}"));
+        let named = location(&format!("secret = \"party-x.out\"\n{topic}"));
         let read = named.secret_name().expect("named").expect("a name");
-        assert_eq!(read.as_str(), "partner-x.out");
-        let wrong = location(&format!("secret = \"partner x\"\n{topic}"));
+        assert_eq!(read.as_str(), "party-x.out");
+        let wrong = location(&format!("secret = \"party x\"\n{topic}"));
         let said = location_problems(&wrong, Applies::Send, &declared());
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
             said[0].starts_with("the Location 'out': its secret"),
             "{said:?}"
         );
-        assert!(location("").secret_name().is_none());
+        assert_matches!(location("").secret_name(), None);
     }
 
     #[test]
@@ -274,7 +277,7 @@ mod tests {
         let read = parse_toml(source).expect("a Party list is read");
         assert_eq!(read.receive_locations[0].accept.party, ["party-x"]);
         let refused = parse_toml(&source.replace("party =", "parties ="));
-        assert!(refused.is_err(), "an unknown key is refused");
+        assert_matches!(refused, Err(_), "an unknown key is refused");
     }
 
     #[test]

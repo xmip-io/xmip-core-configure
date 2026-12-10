@@ -213,27 +213,23 @@ fn sliced(cluster: &str, node: &str) -> Result<String, String> {
     let mut table = read(cluster)?;
     let declared = declared(cluster, &table)?;
     let gathering = crate::observers::gathering(&declared);
-    let mut own = {
-        match declared.iter().find(|(name, _)| name == node) {
-            Some((_, own)) => own.clone(),
-            _ => {
-                // Said in the file's own tables, as every problem this
-                // crate finds in a document is: no node is located yet.
-                let tables: Vec<String> = declared
-                    .iter()
-                    .map(|(name, _)| format!("[nodes.{name}]"))
-                    .collect();
-                return Err(format!(
-                    "cluster.xmip has no [nodes.{node}]; it has {}",
-                    if tables.is_empty() {
-                        "none".to_string()
-                    } else {
-                        tables.join(", ")
-                    }
-                ));
+    let Some((_, own)) = declared.iter().find(|(name, _)| name == node) else {
+        // Said in the file's own tables, as every problem this crate finds
+        // in a document is: no node is located yet.
+        let tables: Vec<String> = declared
+            .iter()
+            .map(|(name, _)| format!("[nodes.{name}]"))
+            .collect();
+        return Err(format!(
+            "cluster.xmip has no [nodes.{node}]; it has {}",
+            if tables.is_empty() {
+                "none".to_owned()
+            } else {
+                tables.join(", ")
             }
-        }
+        ));
     };
+    let mut own = own.clone();
     table.remove(NODES);
     if let Some(named) = node_name(&table) {
         return Err(format!(
@@ -384,6 +380,8 @@ fn named(array: &[Value]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use super::*;
     use crate::fixture::{TestCluster, test_cluster};
     use crate::section::ApplicationSection;
@@ -486,7 +484,7 @@ nodes = ["{third}.example:7443"]
         );
         assert_eq!(storage_places(&text), Ok(vec![(second, 0), (first, 2)]));
         assert_eq!(storage_places("[nodes]\n"), Ok(Vec::new()));
-        assert!(storage_places("[storage]\nnodes = 7\n").is_err());
+        assert_matches!(storage_places("[storage]\nnodes = 7\n"), Err(_));
     }
 
     #[test]
@@ -557,7 +555,7 @@ nodes = ["{third}.example:7443"]
              [nodes.{node}.service]\nnode_name = \"{node}\"\n",
             cluster.name
         );
-        assert!(slice(&same, node).is_ok());
+        assert_matches!(slice(&same, node), Ok(_));
     }
 
     /// Every node's slice lists every node the file declares, in its order:
@@ -605,7 +603,11 @@ nodes = ["{third}.example:7443"]
             cluster.name
         );
         let binding = crate::parse_toml(&slice(&text, first).expect("slices")).expect("reads");
-        let names: Vec<_> = binding.xmip_applications.iter().map(|s| s.name()).collect();
+        let names: Vec<_> = binding
+            .xmip_applications
+            .iter()
+            .map(ApplicationSection::name)
+            .collect();
         assert_eq!(names, ["Orders"]);
         assert_eq!(crate::binding_problems(&binding), [] as [String; 0]);
 
@@ -618,8 +620,8 @@ nodes = ["{third}.example:7443"]
         let cluster = test_cluster();
         let node = &cluster.node(0).name;
         assert!(!is_cluster(&slice(&cluster.text, node).expect("slices")));
-        assert!(nodes(&format!("nodes = [\"{node}\"]\n")).is_err());
-        assert!(nodes(&format!("[nodes]\n{node} = 1\n")).is_err());
+        assert_matches!(nodes(&format!("nodes = [\"{node}\"]\n")), Err(_));
+        assert_matches!(nodes(&format!("[nodes]\n{node} = 1\n")), Err(_));
     }
 
     #[test]
@@ -633,7 +635,7 @@ nodes = ["{third}.example:7443"]
                 one.clone(),
                 vec![NodeRole::WorkProcessing, NodeRole::Sending],
             ),
-            (two.clone(), Vec::new()),
+            (two, Vec::new()),
         ];
         assert_eq!(roles(&text).expect("reads"), expected);
         let plus = format!("[nodes.{one}]\n{ROLES} = \"receiving+sending\"\n");
@@ -650,7 +652,7 @@ nodes = ["{third}.example:7443"]
                 NodeRole::Sending
             ]
         );
-        assert!(roles(&format!("[nodes.{one}]\n{ROLES} = 1\n")).is_err());
+        assert_matches!(roles(&format!("[nodes.{one}]\n{ROLES} = 1\n")), Err(_));
         let stranger = roles(&format!("[nodes.{one}]\n{ROLES} = \"receiving,relay\"\n"))
             .expect_err("relay is no role");
         assert!(
@@ -704,7 +706,7 @@ nodes = ["{third}.example:7443"]
             "[nodes.{three}]\n{ROLES} = \"sending\"\n[nodes.{one}]\n\
              [nodes.{two}.service]\nname = \"xmip-{two}\"\n[nodes.{one}.tuning]\nsegments = 4\n"
         );
-        let order = [three.clone(), one.clone(), two.clone()];
+        let order = [three, one, two];
         let mut names = order.clone();
         names.sort();
         assert_ne!(order, names, "the file's order is not its names' order");
@@ -772,6 +774,6 @@ nodes = ["{third}.example:7443"]
         let sliced = slice_named(&text, node, &cluster.name).expect("slices");
         let table: Table = sliced.parse().expect("a slice is TOML");
         assert!(!table.contains_key(ENVIRONMENT), "{sliced}");
-        assert!(crate::parse_toml(&sliced).is_ok(), "{sliced}");
+        assert_matches!(crate::parse_toml(&sliced), Ok(_), "{sliced}");
     }
 }

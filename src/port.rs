@@ -267,11 +267,11 @@ impl DesignedSendPort {
     /// gives it, named as the Port (ADR-0064). The one rule the runtime
     /// sends by and a Send Location's identity is resolved by.
     #[must_use]
-    pub fn leaves_by(&self) -> Vec<&str> {
+    pub fn leaves_by(&self) -> &[String] {
         if self.send_locations.is_empty() {
-            vec![self.name.as_str()]
+            std::slice::from_ref(&self.name)
         } else {
-            self.send_locations.iter().map(String::as_str).collect()
+            &self.send_locations
         }
     }
 }
@@ -374,6 +374,8 @@ pub(crate) fn send_problems(
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use crate::parse_application;
 
     const INVOICES: &str = r#"name = "Invoices"
@@ -452,8 +454,9 @@ correlation = "PerParty"
             ("\"next\"", "\"random\""),
             ("correlation", "order_key"),
         ] {
-            assert!(
-                parse_application(&INVOICES.replace(from, to)).is_err(),
+            assert_matches!(
+                parse_application(&INVOICES.replace(from, to)),
+                Err(_),
                 "{to}"
             );
         }
