@@ -19,6 +19,22 @@ use super::{Binding, Gate, Placed, Placement, far_end};
 /// it; each next one placed listens on the next.
 pub const LISTENING_PORT: u16 = 7480;
 
+/// A Location's name as a folder's, a far end user's, and the path its
+/// firewall opening names: lower case, every character but a letter or a
+/// digit a dash.
+#[must_use]
+pub fn folded(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
 /// Which of `count` far ends the `at`-th placement of its kind goes to:
 /// round robin in the order they are placed, so each far end is reached by
 /// every node that sends where there are enough Send Ports.

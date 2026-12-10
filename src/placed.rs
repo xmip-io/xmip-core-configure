@@ -116,27 +116,11 @@ impl Placement {
         refused::said(self.placed, &self.name, &self.application)
     }
 
-    /// Its name as a folder's, or a far end user's ([`folded`]).
+    /// Its name as a folder's, or a far end user's ([`far_ends::folded`]).
     #[must_use]
     pub fn folded(&self) -> String {
-        folded(&self.name)
+        far_ends::folded(&self.name)
     }
-}
-
-/// A Location's name as a folder's, a far end user's, and the path its
-/// firewall opening names: lower case, every character but a letter or a
-/// digit a dash.
-#[must_use]
-pub fn folded(name: &str) -> String {
-    name.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
-        .collect()
 }
 
 /// What stands between a node and the Parties' far ends where its
