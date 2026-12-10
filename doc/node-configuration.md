@@ -826,9 +826,10 @@ tls = "xmip"                                    # where TLS from the far end end
   A header can be read only where TLS ends at the proxy, `tls = "proxy"`.
   In the cluster's file, entries merge by `name` as other named tables do.
 
-The Proxy Report sets these beside what the configuration needs to reach and
-accept: each outbound crossing reached through a proxy, bypassing it, or
-directly, and each inbound crossing accepted through a trusted proxy or not.
+The Firewall & Proxy Report sets these beside what the configuration needs to
+reach and accept: each outbound crossing reached through a proxy, bypassing
+it, or directly, and each inbound crossing accepted through a trusted proxy
+or not.
 
 ## Where each data domain is kept: `[runtime]`, `[administration]`, `[audit]`
 
