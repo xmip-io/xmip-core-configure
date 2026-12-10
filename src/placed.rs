@@ -30,8 +30,9 @@
 pub mod far_ends;
 pub mod refused;
 pub mod running;
+mod written;
 
-use std::fmt::Write as _;
+pub use written::{quoted, written};
 
 use node::{Requirement, Stage};
 use xcluster::{Candidate, Rotation, Unplaced};
@@ -271,66 +272,6 @@ pub fn placing<C: Candidate>(
     Ok((placed, refused))
 }
 
-/// The bindings of `placements`, each bound as `bound` says, as TOML to
-/// stand beside the cluster's file: one `[[applications]]` for each
-/// Application placed. A Work Process is bound by its name and its node
-/// alone, and `bound` is not asked of it.
-#[must_use]
-#[expect(
-    clippy::let_underscore_must_use,
-    reason = "writing into a String cannot fail"
-)]
-pub fn written(placements: &[Placement], bound: impl Fn(&Placement) -> Binding) -> String {
-    let mut text = String::new();
-    let mut application: Option<&str> = None;
-    for placement in placements {
-        if application != Some(placement.application.as_str()) {
-            application = Some(&placement.application);
-            let _ = write!(
-                text,
-                "\n[[applications]]\nname = {}\n",
-                quoted(&placement.application)
-            );
-        }
-        let list = placement.placed.list();
-        if placement.placed == Placed::Process {
-            let _ = write!(
-                text,
-                "\n[[applications.{list}]]\nname = {}\nnode = {}\n",
-                quoted(&placement.name),
-                quoted(&placement.node),
-            );
-            continue;
-        }
-        let binding = bound(placement);
-        let _ = write!(
-            text,
-            "\n[[applications.{list}]]\nname = {}\nnode = {}\nstart = true\n\
-             address = {}\n",
-            quoted(&placement.name),
-            quoted(&placement.node),
-            quoted(&binding.address),
-        );
-        if let Some(secret) = &binding.secret {
-            let _ = writeln!(text, "secret = {}", quoted(secret));
-        }
-        if !binding.settings.is_empty() {
-            let _ = writeln!(text, "[applications.{list}.settings]");
-            for (key, value) in &binding.settings {
-                let _ = writeln!(text, "{key} = {}", quoted(value));
-            }
-        }
-        if binding.accepting {
-            let _ = writeln!(
-                text,
-                "[applications.{list}.accept]\nmechanism = [\"circumstance\"]\n\
-                 transport = \"claimed\""
-            );
-        }
-    }
-    text
-}
-
 /// Each placement over SFTP on the Parties' far end at `host` — `host` or
 /// `host:port`, [`FAR_END_PORT`] where it names none — as a user of its
 /// own, the user's directory its folder there, presenting the password its
@@ -397,15 +338,10 @@ pub fn at_far_ends(
     Ok(format!("{cluster}\n{}", written(&placed, binding)))
 }
 
-/// `text` as a TOML string, quoted and escaped as TOML writes it.
-#[must_use]
-pub fn quoted(text: &str) -> String {
-    toml::Value::String(text.to_string()).to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use std::assert_matches;
+    use std::fmt::Write as _;
 
     use super::*;
     use crate::fixture::test_cluster;
