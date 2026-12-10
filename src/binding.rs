@@ -1,4 +1,4 @@
-//! A node's binding of an Xmip Application (ADR-0064): that the node runs
+//! A node's binding of a Xmip Application (ADR-0064): that the node runs
 //! it, and the environment's side of what it declares.
 //!
 //! The Application holds the design, drawn once as a section of the

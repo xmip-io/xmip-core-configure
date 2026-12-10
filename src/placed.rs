@@ -101,6 +101,11 @@ pub struct Placement {
     pub application: String,
     pub name: String,
     pub node: String,
+    /// The Receive Port a Receive Location belongs to, as its design names
+    /// it: where its node publishes it, beneath that Port (ADR-0027,
+    /// amendment 2026-12-09). None for a Location of no Port, a Send Port
+    /// and a Work Process.
+    pub port: Option<String>,
 }
 
 impl Placement {
@@ -221,16 +226,16 @@ pub fn placing<C: Candidate>(
         let receives = application
             .receive_locations
             .iter()
-            .map(|one| (Placed::Receive, &one.name, &one.requires));
+            .map(|one| (Placed::Receive, &one.name, &one.requires, &one.receive_port));
         let sends = application
             .send_ports
             .iter()
-            .map(|one| (Placed::Send, &one.name, &one.requires));
+            .map(|one| (Placed::Send, &one.name, &one.requires, &None));
         let processes = application
             .work_processes
             .iter()
-            .map(|one| (Placed::Process, &one.name, &one.requires));
-        for (kind, name, requires) in receives.chain(sends).chain(processes) {
+            .map(|one| (Placed::Process, &one.name, &one.requires, &None));
+        for (kind, name, requires, port) in receives.chain(sends).chain(processes) {
             let on = kind
                 .requirement()
                 .requiring(requires)
@@ -256,6 +261,7 @@ pub fn placing<C: Candidate>(
                     application: application.name.clone(),
                     name: name.clone(),
                     node: node.node().to_string(),
+                    port: port.clone(),
                 })),
                 Err(sentence) => {
                     let work = Untaken {

@@ -42,7 +42,7 @@
 //! every node the file declares, in its order: both written by the slice
 //! and never by hand, the list what the cluster's authority issues node
 //! certificates to and Xmip Storage admits nodes by (ADR-0034, amendment
-//! 2026-12-06). An Xmip Application held as a section,
+//! 2026-12-06). A Xmip Application held as a section,
 //! `[[xmip_applications]]` ([`crate::section`]), is given only to the
 //! nodes whose bindings name it. Desired state calls it as each node is deployed
 //! (`deployment-model.md` section 8), and the runtime's validation calls it
