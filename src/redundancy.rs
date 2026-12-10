@@ -110,7 +110,7 @@ pub fn of(cluster: &str) -> Result<Redundancy, String> {
         sends.extend(application.send_ports.iter().map(|port| Send {
             application: application.name.clone(),
             name: port.name.clone(),
-            leaves_by: port.leaves_by().into_iter().map(str::to_string).collect(),
+            leaves_by: port.leaves_by().to_vec(),
             failover: port.failover,
             retry: port.retry.clone(),
         }));
