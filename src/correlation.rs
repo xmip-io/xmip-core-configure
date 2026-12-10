@@ -96,9 +96,11 @@ impl JourneyValue {
 }
 
 impl KeyWord {
-    /// The key word `text` is: a word of [`ARTIFACT_WORDS`],
-    /// `journey:<name>` — a [`JourneyValue`] — or `context:<name>` — or
-    /// any name — a Message Context value.
+    /// The key word `text` is: a word that names an artifact
+    /// (`receive-location`, `receive-port`, `work-process`,
+    /// `send-port-group` or `send-port`), `journey:<name>` — a
+    /// [`JourneyValue`] — or `context:<name>` — or any name — a Message
+    /// Context value.
     ///
     /// # Errors
     /// It is empty, or names a Journey Context value there is none of.
