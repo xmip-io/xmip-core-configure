@@ -279,6 +279,7 @@ fn fixed(kind: Kind, default: &UnitDefault) -> Result<Fixed, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use xcore::settings::given;
     fn unit(settings: Vec<UnitSetting>) -> ModuleUnit {
         ModuleUnit {
             name: "Decompress".into(),
@@ -344,10 +345,7 @@ mod tests {
             )]),
         )
         .expect("declared");
-        let given = [(
-            "format".to_string(),
-            xcore::settings::Given::Text("lz4".into()),
-        )];
+        let given = [given("format", "lz4")];
         let refused = declared
             .read(Applies::Both, &given)
             .expect_err("not a word");

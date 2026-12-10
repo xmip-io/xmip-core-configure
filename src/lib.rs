@@ -14,7 +14,7 @@
 //! ([`ConfiguredLocation::scheme`]). A Location starts unless its `start`
 //! says `false`, when it is known and not started ([`NOT_STARTED`]).
 //!
-//! An Xmip Application (ADR-0064) — an integration as a developer designs
+//! A Xmip Application (ADR-0064) — an integration as a developer designs
 //! it: its Receive Ports and Locations, Subscriptions, Work Processes and
 //! Send Ports, with no environment in it but the capabilities its work
 //! requires of a node's — is a section of the cluster's one `cluster.xmip`,

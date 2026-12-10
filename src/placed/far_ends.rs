@@ -93,6 +93,7 @@ mod tests {
             application: "A".to_string(),
             name: name.to_string(),
             node: node.to_string(),
+            port: None,
         }
     }
 
