@@ -31,6 +31,7 @@ pub mod binding;
 pub mod cluster;
 pub mod correlation;
 pub mod database;
+pub mod dependency;
 pub mod document;
 pub mod entry;
 #[cfg(any(test, feature = "test-support"))]
@@ -43,6 +44,8 @@ pub mod placed;
 pub mod port;
 pub mod presenting;
 pub mod proxy;
+pub mod redundancy;
+pub mod residence;
 pub mod section;
 pub mod service;
 pub mod settings;

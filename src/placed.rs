@@ -28,11 +28,14 @@
 //! differently.
 
 pub mod far_ends;
+pub mod refused;
+pub mod running;
 
 use node::{Requirement, Stage};
 use xcluster::{Candidate, Rotation, Unplaced};
 
 use crate::{cluster, section};
+use refused::{Refused, Untaken};
 
 /// The port the Parties' far end is served on where an address names none.
 pub const FAR_END_PORT: u16 = 7422;
@@ -78,8 +81,9 @@ impl Placed {
         Requirement::serving(self.stage())
     }
 
-    /// What one is called in a refusal.
-    const fn said(self) -> &'static str {
+    /// What one is called, in a refusal and in a Report: `Receive Location`.
+    #[must_use]
+    pub const fn said(self) -> &'static str {
         match self {
             Self::Receive => "Receive Location",
             Self::Send => "Send Port",
@@ -105,6 +109,13 @@ pub struct Placement {
 }
 
 impl Placement {
+    /// The work it places, as a Report says it: `the Send Port 'To A' of
+    /// 'Orders'`.
+    #[must_use]
+    pub fn said(&self) -> String {
+        refused::said(self.placed, &self.name, &self.application)
+    }
+
     /// Its name as a folder's, or a far end user's ([`folded`]).
     #[must_use]
     pub fn folded(&self) -> String {
@@ -195,6 +206,23 @@ pub fn present(
 /// placed; and work whose `requires` is no list of Node capabilities,
 /// refused in the same way.
 pub fn placements<C: Candidate>(cluster: &str, nodes: &[C]) -> Result<Vec<Placement>, String> {
+    let (placed, refused) = placing(cluster, nodes)?;
+    if refused.is_empty() {
+        return Ok(placed);
+    }
+    Err(refused::said_all(&refused))
+}
+
+/// [`placements`]' one placing: the work placed, and each sentence refusing
+/// work no node of `nodes` satisfies with the work it refuses
+/// ([`refused`]).
+///
+/// # Errors
+/// Where the file's Applications or nodes do not read.
+pub fn placing<C: Candidate>(
+    cluster: &str,
+    nodes: &[C],
+) -> Result<(Vec<Placement>, Refused), String> {
     let order = cluster::nodes(cluster)?;
     let mut nodes: Vec<&C> = nodes.iter().collect();
     nodes.sort_by_key(|one| {
@@ -203,7 +231,7 @@ pub fn placements<C: Candidate>(cluster: &str, nodes: &[C]) -> Result<Vec<Placem
     });
     let mut rotations: Vec<(Requirement, Rotation)> = Vec::new();
     let mut placed = Vec::new();
-    let mut refused: Vec<(String, Vec<String>)> = Vec::new();
+    let mut refused: Refused = Vec::new();
     for application in section::applications(cluster)? {
         let receives = application
             .receive_locations
@@ -246,23 +274,17 @@ pub fn placements<C: Candidate>(cluster: &str, nodes: &[C]) -> Result<Vec<Placem
                     port: port.clone(),
                 })),
                 Err(sentence) => {
-                    let work = format!("the {} '{name}' of '{}'", kind.said(), application.name);
-                    match refused.iter_mut().find(|(held, _)| *held == sentence) {
-                        Some((_, works)) => works.push(work),
-                        None => refused.push((sentence, vec![work])),
-                    }
+                    let work = Untaken {
+                        placed: kind,
+                        application: application.name.clone(),
+                        name: name.clone(),
+                    };
+                    refused::refuse(&mut refused, sentence, work);
                 }
             }
         }
     }
-    if refused.is_empty() {
-        return Ok(placed);
-    }
-    let said: Vec<String> = refused
-        .iter()
-        .map(|(sentence, works)| format!("{sentence} Not placed: {}.", works.join(", ")))
-        .collect();
-    Err(said.join("\n"))
+    Ok((placed, refused))
 }
 
 /// The bindings of `placements`, each bound as `bound` says, as TOML to

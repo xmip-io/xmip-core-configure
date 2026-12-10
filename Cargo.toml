@@ -66,3 +66,7 @@ file = { workspace = true, features = ["test-support"] }
 # (`fixture`, the Reference Environment), placed once in the lowest layer that
 # reads a cluster's file. Never in a production build.
 test-support = []
+
+[dev-dependencies]
+# The mechanisms a test stands in with (`xcore::mechanism::stand_in`).
+xcore = { workspace = true, features = ["test-support"] }
