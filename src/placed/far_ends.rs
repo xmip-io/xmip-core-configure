@@ -7,8 +7,8 @@
 //! far end of its turn. The turn is one rule, [`far_end_of`], which the
 //! System Tests and the Systems Tests drive their far ends by, as local
 //! processes and on virtual machines alike. Behind a firewall the turn
-//! gives way to the opening (the owner, 2026-12-08: *The External TXn's
-//! should send in to the Internal RXn's. Should be the same on the TX side
+//! gives way to the opening (the owner, 2026-12-08: *The External `TXn`'s
+//! should send in to the Internal `RXn`'s. Should be the same on the TX side
 //! of Xmip*): a Location goes to the far end its [`Gate`] opens it to, its
 //! node's opening of its path, and to the far end of its turn only where
 //! none does.

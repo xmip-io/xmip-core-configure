@@ -29,7 +29,7 @@ fn the_reference_environment_is_connected_with_no_gap() {
             assert!(one.links.iter().any(|(at, _)| *at == from));
         }
         assert!(one.things.contains(&Thing::SendLocation(
-            application.send_ports[0].leaves_by()[0].to_string()
+            application.send_ports[0].leaves_by()[0].clone()
         )));
     }
 }
@@ -72,7 +72,7 @@ fn every_gap_the_file_says_is_found() {
         work_process: "Confirm".to_string(),
         module: "confirming".to_string(),
         unit: None,
-        node: two.clone(),
+        node: two,
     }));
     assert!(gaps.contains(&Gap::NoParty {
         thing: Thing::SendPort("To B".to_string()),

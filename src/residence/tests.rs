@@ -82,7 +82,7 @@ fn bound_work_operates_under_the_contexts_its_binding_says() {
     assert_eq!(contexts[0].1.len(), 2, "From A and From C share it");
     assert_eq!(first.sharing().len(), 1, "clause 3");
     assert_eq!(first.high_assurance_beside_others().len(), 1, "clause 4");
-    assert!(residences[0].unread.is_empty());
+    assert!(residences[0].unread.is_empty(), "every mechanism read");
 
     let second = &residences[1];
     let contexts = second.residency.contexts();

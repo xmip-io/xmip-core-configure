@@ -182,7 +182,7 @@ fn connected(
     for port in &application.send_ports {
         let from = Thing::SendPort(port.name.clone());
         for location in port.leaves_by() {
-            walk.link(from.clone(), Thing::SendLocation(location.to_string()));
+            walk.link(from.clone(), Thing::SendLocation(location.clone()));
         }
         walk.party(parties, from, port.party.as_deref());
     }

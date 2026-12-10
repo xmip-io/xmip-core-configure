@@ -40,7 +40,7 @@ fn the_reference_environment_gives_each_part_as_its_file_says() {
     );
     assert_eq!(given.storage.listed.len(), given.storage.nodes.len());
     assert_eq!(given.storage.nodes[0].1, 0, "the first listed");
-    assert!(!given.work.is_empty());
+    assert!(!given.work.is_empty(), "the work is listed");
     for one in &given.work {
         assert!(
             one.runs_on.iter().all(|node| one.able.contains(node)),
@@ -85,7 +85,7 @@ fn a_part_only_one_of_which_stands_is_given_as_one() {
         .map(|(role, nodes)| (role.name(), nodes.len()))
         .collect();
     assert_eq!(words, [("receiving", 1), ("sending", 1)]);
-    assert_eq!(given.storage.nodes, [(two.clone(), 0)]);
+    assert_eq!(given.storage.nodes, [(two, 0)]);
     let receive = &given.work[0];
     assert_eq!((receive.able.len(), receive.runs_on.len()), (0, 0));
     assert_eq!(receive.requires, ["firewall-party-z"]);
