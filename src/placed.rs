@@ -193,14 +193,7 @@ pub fn placements<C: Candidate>(cluster: &str, nodes: &[C]) -> Result<Vec<Placem
     if refused.is_empty() {
         return Ok(placed);
     }
-    let said: Vec<String> = refused
-        .iter()
-        .map(|(sentence, works)| {
-            let works: Vec<String> = works.iter().map(Untaken::said).collect();
-            format!("{sentence} Not placed: {}.", works.join(", "))
-        })
-        .collect();
-    Err(said.join("\n"))
+    Err(refused::said_all(&refused))
 }
 
 /// [`placements`]' one placing: the work placed, and each sentence refusing
@@ -269,10 +262,7 @@ pub fn placing<C: Candidate>(
                         application: application.name.clone(),
                         name: name.clone(),
                     };
-                    match refused.iter_mut().find(|(held, _)| *held == sentence) {
-                        Some((_, works)) => works.push(work),
-                        None => refused.push((sentence, vec![work])),
-                    }
+                    refused::refuse(&mut refused, sentence, work);
                 }
             }
         }
