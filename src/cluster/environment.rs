@@ -1,6 +1,6 @@
 //! The files a cluster's `[environment]` names beside the cluster's file:
 //! what stands in for the network's own declarations — its firewall
-//! (ADR-0028, amendment 2026-12-08), its proxy settings (ADR-0078) — and
+//! (ADR-0028, amendment 2026-12-08), its proxy settings (ADR-0079) — and
 //! which no node is given. One reader for every one of them.
 
 use std::path::{Path, PathBuf};

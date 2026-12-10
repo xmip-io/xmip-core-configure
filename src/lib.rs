@@ -208,7 +208,7 @@ pub struct XmipConfigurationDocument {
     pub operate: Option<OperateConfiguration>,
     /// `[proxy]`: the proxy IT names for the node here, where it names one
     /// here rather than in the machine's settings, and the reverse proxies
-    /// trusted in front of its Receive Locations ([`proxy`], ADR-0078).
+    /// trusted in front of its Receive Locations ([`proxy`], ADR-0079).
     /// Absent, the machine's settings alone, and no proxy trusted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy: Option<ProxyConfiguration>,

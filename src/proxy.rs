@@ -1,6 +1,6 @@
 //! `[proxy]`: the proxy IT names for a node in Xmip's own configuration,
 //! and the reverse proxies and load balancers trusted in front of its
-//! Receive Locations, declared once (ADR-0078).
+//! Receive Locations, declared once (ADR-0079).
 //!
 //! The owner, 2026-12-09: *Xmip may reach, but firewall and proxy settings
 //! make the rules for reach of Xmip* — so the proxy a node reaches through

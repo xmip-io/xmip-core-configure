@@ -778,7 +778,7 @@ The owner, 2026-12-09: *Xmip may reach, but firewall and proxy settings
 make the rules for reach of Xmip*, and *Reach or accept*. The proxy every
 crossing of a node reaches through is the infrastructure's: the first of
 these naming one decides, and every crossing reaches within it, never
-around it (ADR-0078; `src/proxy.rs` and the proxy library):
+around it (ADR-0079; `src/proxy.rs` and the proxy library):
 
 1. **`[proxy] reach`**, where IT names the node's proxy in Xmip's own
    configuration;
