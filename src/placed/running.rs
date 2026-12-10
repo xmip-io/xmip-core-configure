@@ -10,7 +10,7 @@
 use serde::Deserialize;
 
 use crate::binding::{ApplicationBinding, BoundLocation};
-use crate::{ConfiguredLocation, cluster};
+use crate::{ConfiguredLocation, XmipApplication, cluster, section};
 
 use super::refused::Refused;
 use super::{Placed, Placement, placing};
@@ -76,13 +76,20 @@ struct Bindings {
 /// Where the file does not read, or its Applications or bindings do not.
 pub fn runs(cluster: &str) -> Result<Runs, String> {
     let written: Bindings = toml::from_str(cluster).map_err(|error| error.to_string())?;
-    let running: Vec<Running> = written.applications.iter().flat_map(bound).collect();
-    if !running.is_empty() {
-        return Ok(Runs {
-            running,
-            refused: Vec::new(),
-            bound: true,
-        });
+    if !written.applications.is_empty() {
+        let designs = section::applications(cluster)?;
+        let running: Vec<Running> = written
+            .applications
+            .iter()
+            .flat_map(|binding| bound(binding, &designs))
+            .collect();
+        if !running.is_empty() {
+            return Ok(Runs {
+                running,
+                refused: Vec::new(),
+                bound: true,
+            });
+        }
     }
     let nodes = cluster::capabilities(cluster)?;
     let (placed, refused) = placing(cluster, &nodes)?;
@@ -100,36 +107,51 @@ pub fn runs(cluster: &str) -> Result<Runs, String> {
     })
 }
 
-/// What one binding binds: its Receive Locations, its Send Ports and its
-/// Work Processes, each on the node it names.
-fn bound(binding: &ApplicationBinding) -> Vec<Running> {
-    let located = |placed: Placed, one: &BoundLocation| Running {
+/// What one binding binds: its Receive Locations, each with the Receive
+/// Port `designs` give it, its Send Ports and its Work Processes, each on
+/// the node it names.
+fn bound(binding: &ApplicationBinding, designs: &[XmipApplication]) -> Vec<Running> {
+    let located = |placed: Placed, one: &BoundLocation, port: Option<String>| Running {
         placement: Placement {
             placed,
             application: binding.name.clone(),
             name: one.location.name.clone(),
             node: one.node.clone(),
+            port,
         },
         bound: Some(one.location.clone()),
     };
-    let receives = binding
-        .receive_locations
-        .iter()
-        .map(|one| located(Placed::Receive, one));
+    let receives = binding.receive_locations.iter().map(|one| {
+        let designed = port(designs, &binding.name, &one.location.name);
+        located(Placed::Receive, one, designed)
+    });
     let sends = binding
         .send_ports
         .iter()
-        .map(|one| located(Placed::Send, one));
+        .map(|one| located(Placed::Send, one, None));
     let processes = binding.work_processes.iter().map(|one| Running {
         placement: Placement {
             placed: Placed::Process,
             application: binding.name.clone(),
             name: one.name.clone(),
             node: one.node.clone(),
+            port: None,
         },
         bound: None,
     });
     receives.chain(sends).chain(processes).collect()
+}
+
+/// The Receive Port the design of `application` in `designs` names for its
+/// Receive Location `name`, as a placement holds it (ADR-0027, amendment
+/// 2026-12-09); None where it names none.
+fn port(designs: &[XmipApplication], application: &str, name: &str) -> Option<String> {
+    designs
+        .iter()
+        .filter(|design| design.name == application)
+        .flat_map(|design| &design.receive_locations)
+        .find(|location| location.name == name)
+        .and_then(|location| location.receive_port.clone())
 }
 
 #[cfg(test)]
@@ -188,6 +210,7 @@ mod tests {
         );
         let bound = runs.running[0].bound.as_ref().expect("bound");
         assert_eq!(bound.secret.as_deref(), Some("drop"));
+        assert_eq!(runs.running[0].placement.port.as_deref(), Some("In"));
 
         let unplaced = format!("[nodes.{one}]\nroles = \"receiving\"\n{design}");
         let runs = super::runs(&unplaced).expect("reads");
