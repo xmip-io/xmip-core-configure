@@ -366,7 +366,7 @@ pub(crate) fn sending(parties: &[PartyConfiguration], party: &str) -> Option<&'s
         Some(declared) => (!declared
             .identities
             .iter()
-            .any(|identity| identity.purpose == Purpose::Send))
+            .any(|identity| identity.purpose.allows(Purpose::Send)))
         .then_some("which holds no identity for send"),
     }
 }

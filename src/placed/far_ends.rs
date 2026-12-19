@@ -72,6 +72,12 @@ pub fn bound(
                 receive += 1;
                 Binding {
                     address: format!("http://0.0.0.0:{port}/{}", placement.folded()),
+                    external_peer: gate.and_then(|gate| gate.opens(placement)).map(|name| {
+                        crate::ExternalPeer {
+                            name: name.to_string(),
+                            parties: Vec::new(),
+                        }
+                    }),
                     settings: Vec::new(),
                     secret: None,
                     accepting: true,

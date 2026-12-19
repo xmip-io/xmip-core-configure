@@ -420,7 +420,7 @@ the paths below are that repository's:
 
 The estate's tests take every cluster's and node's name from one file, the
 Reference Environment,
-`test/core/system-test/configuration/Xmip-reference-environment.xmip`:
+`test/core/system-test/configuration/Common Recommended Environment.xmip`:
 `configure::fixture::test_cluster()` (feature `test-support`) reads it
 through the slicing above and answers its name and its nodes, each found by
 the roles it declares (`with_role`), its Node capabilities or its place

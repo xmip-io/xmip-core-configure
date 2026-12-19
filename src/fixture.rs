@@ -25,7 +25,7 @@ use crate::cluster;
 /// Where the estate keeps the Reference Environment, the test cluster's
 /// file, from the estate's root.
 pub const REFERENCE_FILE: &str =
-    "test/core/system-test/configuration/Xmip-reference-environment.xmip";
+    "test/core/system-test/configuration/Common Recommended Environment.xmip";
 
 /// The test cluster, read.
 #[derive(Clone, Debug, PartialEq, Eq)]

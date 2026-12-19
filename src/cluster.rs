@@ -56,6 +56,7 @@ use crate::section::SECTIONS;
 
 mod environment;
 mod named;
+mod observed;
 
 pub use environment::{environment_file, environment_text};
 pub use named::{cluster_name, slice_named};
@@ -255,6 +256,7 @@ fn sliced(cluster: &str, node: &str) -> Result<String, String> {
     }
     merge(&mut table, own);
     table.remove(ENVIRONMENT);
+    observed::insert(&mut table);
     bound_sections(&mut table);
     crate::observers::listed(&mut table, "observers", &gathering)?;
     match table

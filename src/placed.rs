@@ -144,6 +144,7 @@ pub trait Gate {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {
     pub address: String,
+    pub external_peer: Option<crate::ExternalPeer>,
     pub settings: Vec<(String, String)>,
     /// The name of the secret it presents (`secret = "<name>"`).
     pub secret: Option<String>,
@@ -281,6 +282,10 @@ pub fn placing<C: Candidate>(
 pub fn far_end(host: &str) -> impl Fn(&Placement) -> Binding + '_ {
     move |placement| Binding {
         address: format!("sftp://{}@{}", placement.folded(), with_port(host)),
+        external_peer: Some(crate::ExternalPeer {
+            name: host.to_string(),
+            parties: Vec::new(),
+        }),
         settings: vec![("timeout".to_string(), "10s".to_string())],
         secret: Some(far_end_secret(placement)),
         accepting: placement.placed == Placed::Receive,
@@ -328,14 +333,35 @@ pub fn at_far_ends(
         return Err("no far end is named to bind the Locations to".to_string());
     }
     let placed = placements(cluster, &self::present(cluster, present)?)?;
-    let bound = far_ends::bound(&placed, far_ends, listening, gate);
+    let mut bound = far_ends::bound(&placed, far_ends, listening, gate);
+    for (_, binding) in &mut bound {
+        if let Some(peer) = &binding.external_peer {
+            binding.external_peer = Some(crate::ExternalPeer::of(cluster, &peer.name)?);
+        }
+    }
     let binding = |placement: &Placement| {
         bound.iter().find(|(one, _)| one == placement).map_or_else(
             || far_end(&far_ends[0])(placement),
             |(_, binding)| binding.clone(),
         )
     };
-    Ok(format!("{cluster}\n{}", written(&placed, binding)))
+    with_bindings(cluster, &written(&placed, binding))
+}
+
+/// Install the bindings for a deployment once, replacing any design-time
+/// addresses. The logical Applications remain the source of placement.
+///
+/// # Errors
+/// Returns the TOML error if the source cannot be read or written.
+pub fn with_bindings(cluster: &str, bindings: &str) -> Result<String, String> {
+    let mut document = cluster
+        .parse::<toml::Table>()
+        .map_err(|why| why.to_string())?;
+    if document.remove("applications").is_none() {
+        return Ok(format!("{cluster}\n{bindings}"));
+    }
+    let source = toml::to_string(&document).map_err(|why| why.to_string())?;
+    Ok(format!("{source}\n{bindings}"))
 }
 
 #[cfg(test)]
@@ -561,6 +587,10 @@ mod tests {
         let (text, names) = file(ROLES);
         let whole =
             at_far_ends(&text, &names, &["10.77.0.1".to_string()], false, None).expect("placed");
+        let rebound = at_far_ends(&whole, &names, &["10.77.0.2".to_string()], false, None)
+            .expect("replace design addresses");
+        assert!(!rebound.contains("10.77.0.1"));
+        assert!(rebound.contains("10.77.0.2"));
         let parsed: toml::Table = whole.parse().expect("TOML");
         let bound = &parsed["applications"][0];
         let first = &bound["receive_locations"][0];

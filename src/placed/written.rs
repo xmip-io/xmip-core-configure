@@ -46,6 +46,15 @@ pub fn written(placements: &[Placement], bound: impl Fn(&Placement) -> Binding) 
             quoted(&placement.node),
             quoted(&binding.address),
         );
+        if let Some(peer) = &binding.external_peer {
+            let parties: Vec<String> = peer.parties.iter().map(|one| quoted(one)).collect();
+            let _ = writeln!(
+                text,
+                "external_peer = {{ name = {}, parties = [{}] }}",
+                quoted(&peer.name),
+                parties.join(", ")
+            );
+        }
         if let Some(secret) = &binding.secret {
             let _ = writeln!(text, "secret = {}", quoted(secret));
         }

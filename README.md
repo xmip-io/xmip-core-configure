@@ -78,7 +78,7 @@ names, a name none declares a problem the binding reports
 is written with its `id`, a UUIDv7 minted once with it
 (`PartyConfiguration::new`, `party::mint`; the designer's `AddEntry` mints
 it for a Party it adds), and each identity with its `mechanism`, its
-`purpose` — `receive` or `send` — and its `value` (`PartyIdentity`; the
+`purpose` — incoming (`receive`), outgoing (`send`) or `both` — and its `value` (`PartyIdentity`; the
 owner, 2026-10-19), a `send` identity with the `secret` it presents, by
 name; a Party without an id, or with one that is not a UUIDv7 or is
 another's, and a `send` identity without a secret or a `receive` one with
@@ -241,8 +241,24 @@ not built.
 keys, bounds and defaults are the runtime's declaration (`tuning::TUNING`).
 With the `test-support` feature, `fixture::test_cluster` reads the
 Reference Environment,
-`test/core/system-test/configuration/Xmip-reference-environment.xmip`: the
+`test/core/system-test/configuration/Common Recommended Environment.xmip`: the
 one place a test takes a cluster's or a node's name from. A test of two
 clusters takes the second's name from `TestCluster::other`, derived from the
 Reference Environment's name, with no file kept for it, and a test finds a
 node by its declared role, capability or place, never by a written name.
+
+A bound Location may carry `external_peer = { name = "...", parties = ["..."] }`
+for Topology. The environment's firewall selects the machine; its
+`[environment.far_ends.parties]` table supplies the associated Party names.
+This observation metadata is preserved in a node's slice and grants no rights
+(ADR-0052, amendment 2026-12-15).
+
+`binding::bound_nodes` includes nodes bound only to Work Processes as well
+as those with Receive Locations or Send Ports, deduplicated. Storage traffic
+attribution therefore includes processing-only nodes without inventing traffic.
+
+Central Party administration writes an identity once with its direction and
+mechanism. Incoming identities may reference central verification material;
+outgoing and bidirectional identities require a named secret. Both covers
+receive and send without granting process or operator rights. Artifacts refer
+to the Party instead of repeating credential setup (ADR-0019, amendment 2026-12-15).

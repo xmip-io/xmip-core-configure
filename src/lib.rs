@@ -34,6 +34,7 @@ pub mod database;
 pub mod dependency;
 pub mod document;
 pub mod entry;
+pub mod external_peer;
 #[cfg(any(test, feature = "test-support"))]
 #[expect(clippy::panic, reason = "a fixture fails the test it cannot serve")]
 pub mod fixture;
@@ -68,6 +69,7 @@ pub use correlation::Correlation;
 pub use database::DomainConfiguration;
 pub use document::{DocumentKind, document_kind};
 pub use entry::subscription_entry;
+pub use external_peer::ExternalPeer;
 pub use modules::ModuleConfiguration;
 pub use operate::OperateConfiguration;
 pub use party::{PartyConfiguration, PartyIdentity};
@@ -121,6 +123,10 @@ pub struct XmipConfigurationDocument {
     /// require, matched and never read (ADR-0056, amendment 2026-11-24).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub capabilities: Vec<String>,
+    /// Definition names this node observes through Storage, derived from the
+    /// cluster before executable Application sections are sliced away.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub observed_work_processes: Vec<String>,
     pub service: ServiceConfiguration,
     // All four collections default to empty. A node with modules and no
     // processes is legitimate, and so is one an editor has only half built —
@@ -260,6 +266,9 @@ pub struct ConfiguredLocation {
     #[serde(default = "starts")]
     pub start: bool,
     pub address: String,
+    /// The environment's external machine and the Parties it serves, for observation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_peer: Option<ExternalPeer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -294,7 +303,7 @@ pub struct ConfiguredLocation {
 impl ConfiguredLocation {
     /// What a Location's keys mean, in the words an editor's hover and a
     /// designer show beside the key (`xmip-core-operate`'s `design::keys`).
-    pub const MEANINGS: [(&'static str, &'static str); 2] = [
+    pub const MEANINGS: [(&'static str, &'static str); 3] = [
         (
             "secret",
             "The name of the secret the Location presents to the party it connects to, \
@@ -303,6 +312,11 @@ impl ConfiguredLocation {
              presents it, whatever its Send Port or Send Port Group names.",
         ),
         (presenting::PARTY, presenting::LOCATION_PARTY),
+        (
+            "external_peer",
+            "The external machine and associated Parties from the environment, \
+            shown in Topology; observation metadata that grants no access rights.",
+        ),
     ];
 }
 

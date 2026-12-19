@@ -97,13 +97,13 @@ pub fn mint() -> PartyId {
 pub struct PartyIdentity {
     /// The mechanism's name, as it declares it: `mutual-tls`, `api-key`.
     pub mechanism: String,
-    /// `receive` or `send` ([`PURPOSES`]).
+    /// Incoming (`receive`), outgoing (`send`) or both ([`PURPOSES`]).
     #[serde(with = "purpose")]
     pub purpose: Purpose,
     pub value: String,
     /// The name of the secret Xmip presents under this identity, never the
     /// secret itself, as a Location's `secret` (ADR-0019 clause 4): written
-    /// for `send` and only there ([`problems`]).
+    /// for outgoing proof, or as an optional incoming material reference ([`problems`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret: Option<String>,
 }
@@ -133,10 +133,10 @@ impl PartyIdentity {
 
 /// What a Party's identity may be for: receiving, matched against what
 /// arrives, and sending, what Xmip presents (the owner, 2026-10-19).
-pub const PURPOSES: [Purpose; 2] = [Purpose::Receive, Purpose::Send];
+pub const PURPOSES: [Purpose; 3] = [Purpose::Receive, Purpose::Send, Purpose::Both];
 
 /// An identity's `purpose`, read and written in `xcore::Purpose`'s words,
-/// and read as a choice of [`PURPOSES`], so the designer offers those two.
+/// and read as a choice of [`PURPOSES`], shared by every designer.
 mod purpose {
     use std::fmt;
 
@@ -147,7 +147,7 @@ mod purpose {
     use super::PURPOSES;
 
     /// The words [`PURPOSES`] are written in.
-    const WORDS: [&str; 2] = [PURPOSES[0].word(), PURPOSES[1].word()];
+    const WORDS: [&str; 3] = [PURPOSES[0].word(), PURPOSES[1].word(), PURPOSES[2].word()];
 
     #[expect(
         clippy::trivially_copy_pass_by_ref,
@@ -168,8 +168,8 @@ mod purpose {
             .find(|purpose| purpose.word() == word)
             .ok_or_else(|| {
                 E::custom(format!(
-                    "a Party's identity is for '{}' or '{}', not '{word}'",
-                    WORDS[0], WORDS[1]
+                    "a Party's identity is for {}, not '{word}'",
+                    WORDS.join(", ")
                 ))
             })
     }
@@ -180,7 +180,7 @@ mod purpose {
         type Value = Purpose;
 
         fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(f, "'{}' or '{}'", WORDS[0], WORDS[1])
+            write!(f, "{}", WORDS.join(", "))
         }
 
         fn visit_str<E: Error>(self, word: &str) -> Result<Purpose, E> {
@@ -227,7 +227,7 @@ pub fn place_holding(
 ) -> Option<usize> {
     parties.iter().position(|party| {
         party.identities.iter().any(|held| {
-            held.mechanism == mechanism && held.purpose == purpose && held.value == value
+            held.mechanism == mechanism && held.purpose.allows(purpose) && held.value == value
         })
     })
 }
@@ -323,22 +323,26 @@ pub fn problems(parties: &[PartyConfiguration]) -> Vec<String> {
                      which names no secret: Xmip presents it, so it names the secret it presents",
                     identity.purpose
                 )),
-                (false, Some(_)) => problems.push(format!(
+                (false, Some("")) => problems.push(format!(
                     "the Party '{name}' has the {mechanism} identity '{value}' for {}, \
-                     which names a secret: what arrives is matched, and no secret is kept for it",
+                     which names an empty secret reference",
                     identity.purpose
                 )),
                 _ => {}
             }
-            let key = (mechanism, identity.purpose, value);
-            if let Some(other) = held.insert(key, name)
-                && other != name
+            for purpose in [Purpose::Receive, Purpose::Send]
+                .into_iter()
+                .filter(|purpose| identity.purpose.allows(*purpose))
             {
-                problems.push(format!(
-                    "the {mechanism} identity '{value}' for {} is held by the Parties \
-                     '{other}' and '{name}'",
-                    identity.purpose
-                ));
+                let key = (mechanism, purpose, value);
+                if let Some(other) = held.insert(key, name)
+                    && other != name
+                {
+                    problems.push(format!(
+                        "the {mechanism} identity '{value}' for {purpose} is held by the Parties \
+                         '{other}' and '{name}'"
+                    ));
+                }
             }
         }
     }
@@ -420,7 +424,7 @@ mod tests {
         )
         .expect_err("process");
         assert!(
-            process.contains("is for 'receive' or 'send', not 'process'"),
+            process.contains("is for receive, send, both, not 'process'"),
             "{process}"
         );
         let bare = parties("[[parties]]\nname = \"p\"\nidentities = [\"CN=p\"]\n");
@@ -463,13 +467,13 @@ mod tests {
     }
 
     #[test]
-    fn a_send_identity_without_a_secret_and_a_receive_one_with_one_are_problems() {
+    fn outgoing_requires_material_and_incoming_can_reference_it_centrally() {
         let mut read = parties(&two()).expect("parses");
         read[1].identities[2].secret = None;
         read[1].identities[1].secret = Some("kept".to_string());
         let said = problems(&read).join("\n");
         assert!(said.contains("for send, which names no secret"), "{said}");
-        assert!(said.contains("for receive, which names a secret"), "{said}");
+        assert!(!said.contains("for receive"), "{said}");
     }
 
     #[test]
@@ -526,5 +530,54 @@ mod tests {
         assert_eq!(document.parties, parties(&text).expect("parses"));
         let written = toml::to_string(&document).expect("writes");
         assert_eq!(crate::parse_toml(&written).expect("reads back"), document);
+    }
+}
+
+#[cfg(test)]
+mod direction_tests {
+    use super::*;
+
+    #[test]
+    fn both_resolves_in_each_direction_and_ambiguity_is_still_refused() {
+        let identity = PartyIdentity::new("mutual-tls", Purpose::Both, "CN=shared")
+            .presenting("central-certificate");
+        let first = PartyConfiguration::new("First", vec![identity]);
+        let written = toml::to_string(&first).expect("writes");
+        let round_trip: PartyConfiguration = toml::from_str(&written).expect("reads");
+        assert_eq!(round_trip, first);
+        assert_eq!(problems(std::slice::from_ref(&first)), Vec::<String>::new());
+        for purpose in [Purpose::Receive, Purpose::Send] {
+            assert_eq!(
+                place_holding(
+                    std::slice::from_ref(&first),
+                    "mutual-tls",
+                    purpose,
+                    "CN=shared"
+                ),
+                Some(0)
+            );
+        }
+        assert_eq!(
+            place_holding(
+                std::slice::from_ref(&first),
+                "mutual-tls",
+                Purpose::Operate,
+                "CN=shared"
+            ),
+            None
+        );
+        let other = PartyConfiguration::new(
+            "Other",
+            vec![PartyIdentity::new(
+                "mutual-tls",
+                Purpose::Receive,
+                "CN=shared",
+            )],
+        );
+        assert!(
+            problems(&[first, other])
+                .iter()
+                .any(|said| said.contains("held by the Parties"))
+        );
     }
 }
