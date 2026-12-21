@@ -35,6 +35,7 @@ use crate::port::{DesignedReceiveLocation, DesignedSendPort};
 use crate::section::ApplicationSection;
 use crate::{ConfiguredLocation, WorkProcessConfiguration, XmipConfigurationDocument};
 
+mod bound_location;
 mod bound_nodes;
 mod bound_receive_port;
 mod bound_work_process;
@@ -250,13 +251,13 @@ pub fn bind(
             problems.push(format!("Xmip Application '{name}': {problem}"));
         }
 
-        let receive = taken(
+        let receive = bound_location::taken(
             &binding.receive_locations,
             &application.receive_locations,
             |design| design.name.as_str(),
             node,
         );
-        let send = taken(
+        let send = bound_location::taken(
             &binding.send_ports,
             &application.send_ports,
             |design| design.name.as_str(),
@@ -352,41 +353,6 @@ pub fn bind(
     } else {
         Err(problems)
     }
-}
-
-/// What a node takes of the bound Locations of one kind.
-struct Taken<'a, T> {
-    /// The bound Locations whose `node` is this node.
-    locations: Vec<ConfiguredLocation>,
-    /// Their designs, in the same order.
-    designs: Vec<&'a T>,
-    /// The names bound that the Application does not declare.
-    undeclared: Vec<String>,
-}
-
-fn taken<'a, T>(
-    locations: &[BoundLocation],
-    declared: &'a [T],
-    name_of: impl Fn(&T) -> &str,
-    node: &str,
-) -> Taken<'a, T> {
-    let mut taken = Taken {
-        locations: Vec::new(),
-        designs: Vec::new(),
-        undeclared: Vec::new(),
-    };
-    for location in locations {
-        let wanted = location.location.name.as_str();
-        match declared.iter().find(|design| name_of(design) == wanted) {
-            Some(design) if location.node == node => {
-                taken.locations.push(location.location.clone());
-                taken.designs.push(design);
-            }
-            Some(_) => {}
-            None => taken.undeclared.push(wanted.to_owned()),
-        }
-    }
-    taken
 }
 
 /// A Subscription id, and a Location name at each stage, is one thing on a
