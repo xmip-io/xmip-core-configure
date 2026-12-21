@@ -58,6 +58,7 @@ use crate::step::Attached;
 /// Which destination and which Receive Location take large Messages, the
 /// switch's rules (`large.rs`).
 mod large;
+pub mod receive;
 
 pub use large::{receives_large, takes_large};
 
@@ -67,6 +68,13 @@ pub use large::{receives_large, takes_large};
 #[serde(deny_unknown_fields)]
 pub struct DesignedReceivePort {
     pub name: String,
+    /// The Contract at this level, independent of the other receive level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract: Option<String>,
+    #[serde(default, skip_serializing_if = "LocationSettings::is_empty")]
+    pub contract_settings: LocationSettings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validate: Option<bool>,
     /// The Correlation what passes it goes one at a time per key by
     /// (`crate::correlation`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -185,6 +193,13 @@ pub enum OnFailure {
 #[serde(deny_unknown_fields)]
 pub struct DesignedReceiveLocation {
     pub name: String,
+    /// The Contract at this level, independent of the other receive level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract: Option<String>,
+    #[serde(default, skip_serializing_if = "LocationSettings::is_empty")]
+    pub contract_settings: LocationSettings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validate: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receive_port: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -309,6 +324,7 @@ pub(crate) fn receive_problems(
     locations: &[DesignedReceiveLocation],
     problems: &mut Vec<String>,
 ) {
+    receive::check(application, receive_ports, locations, problems);
     for location in locations {
         let name = &location.name;
         match &location.receive_port {

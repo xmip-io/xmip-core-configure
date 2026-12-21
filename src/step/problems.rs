@@ -231,7 +231,7 @@ fn flow_problems(
 }
 
 /// What an artifact on `side` attaches: each a name its document's list
-/// declares, Promote on receive and Demote on send alone, and each unit's
+/// declares, Promote on receive alone, and each unit's
 /// stage the artifact's side.
 fn attached_problems(
     what: &str,
@@ -250,11 +250,6 @@ fn attached_problems(
         problems.push(format!(
             "{what} attaches a Debatch, which only a Receive Port or Location runs, or a \
              Work Process"
-        ));
-    }
-    if side == Stage::Receive && attached.demote.is_some() {
-        problems.push(format!(
-            "{what} attaches a Demotion, which only a Send Port or Location runs"
         ));
     }
     for (list, name) in attached.named() {
@@ -330,6 +325,21 @@ mod tests {
     #[test]
     fn calls_and_attachments_that_fit_are_sound() {
         assert_eq!(node(""), [] as [String; 0]);
+    }
+
+    #[test]
+    fn receive_can_promote_and_demote_together() {
+        let found = node(
+            r#"
+demote = "WriteId"
+[[demotions]]
+name = "WriteId"
+module = "xmip"
+unit = "Demote"
+settings = { property = "Id", language = "xpath", expression = "/order/id" }
+"#,
+        );
+        assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]

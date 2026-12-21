@@ -106,7 +106,7 @@ pub struct Bound {
 
 /// What the bindings in `document` say wrong: a name, the section of that
 /// name held and sound, every bound Location's node, name and address
-/// present, and no Location bound twice.
+/// present, and one binding per Location or ranked Send Port executor.
 #[must_use]
 pub fn binding_problems(document: &XmipConfigurationDocument) -> Vec<String> {
     let mut problems = Vec::new();
@@ -123,6 +123,12 @@ pub fn binding_problems(document: &XmipConfigurationDocument) -> Vec<String> {
         }
         section_problems(document, application, &mut problems);
 
+        let ranked: BTreeSet<_> = binding
+            .send_ports
+            .iter()
+            .filter(|p| document.execution_priorities.contains_key(&p.node))
+            .map(|p| &p.location.name)
+            .collect();
         for (what, locations) in [
             ("Receive Location", &binding.receive_locations),
             ("Send Port", &binding.send_ports),
@@ -132,7 +138,14 @@ pub fn binding_problems(document: &XmipConfigurationDocument) -> Vec<String> {
                 let name = &bound.location.name;
                 if name.trim().is_empty() {
                     problems.push(format!("a bound {what} of '{application}' requires a name"));
-                } else if !seen.insert(name.as_str()) {
+                } else if !seen.insert((
+                    name.as_str(),
+                    if what == "Send Port" && ranked.contains(name) {
+                        bound.node.as_str()
+                    } else {
+                        ""
+                    },
+                )) {
                     problems.push(format!("'{application}' binds the {what} '{name}' twice"));
                 }
                 if bound.node.trim().is_empty() {
@@ -251,6 +264,33 @@ pub fn bind(
         );
         let (processes, unprocessed) =
             bound_work_process::taken(&binding.work_processes, &application.work_processes, node);
+        for port in &send.designs {
+            if let Err(why) = crate::execution::check(
+                document,
+                application,
+                crate::placed::Placed::Send,
+                &port.name,
+                &port.requires,
+            ) {
+                problems.push(why);
+            }
+        }
+        for work in &application.work_processes {
+            if binding
+                .work_processes
+                .iter()
+                .any(|b| b.node == *node && b.name == work.name)
+                && let Err(why) = crate::execution::check(
+                    document,
+                    application,
+                    crate::placed::Placed::Process,
+                    &work.name,
+                    &work.requires,
+                )
+            {
+                problems.push(why);
+            }
+        }
         for (what, undeclared) in [
             ("Receive Location", &receive.undeclared),
             ("Send Port", &send.undeclared),
@@ -441,6 +481,29 @@ filter = "MessageType = 'Order'"
             .expect("held")
             .application()
             .expect("reads")
+    }
+
+    #[test]
+    fn only_a_ranked_send_port_can_bind_multiple_distinct_executors() {
+        let mut document = node(&binding(0));
+        let mut other = document.applications[0].send_ports[0].clone();
+        let primary = other.node.clone();
+        other.node = document.service.node_name.clone();
+        document.applications[0].send_ports.push(other.clone());
+        document.execution_priorities.insert("unrelated".into(), 5);
+        assert!(
+            binding_problems(&document)
+                .iter()
+                .any(|e| e.contains("twice"))
+        );
+        document.execution_priorities.insert(primary, 2);
+        assert_eq!(binding_problems(&document), [] as [String; 0]);
+        document.applications[0].send_ports.push(other);
+        assert!(
+            binding_problems(&document)
+                .iter()
+                .any(|e| e.contains("twice"))
+        );
     }
 
     #[test]

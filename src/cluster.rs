@@ -231,6 +231,8 @@ fn sliced(cluster: &str, node: &str) -> Result<String, String> {
         ));
     };
     let mut own = own.clone();
+    own.remove(crate::execution::PRIORITY);
+    let priorities = crate::execution::priorities(&declared)?;
     table.remove(NODES);
     if let Some(named) = node_name(&table) {
         return Err(format!(
@@ -255,6 +257,15 @@ fn sliced(cluster: &str, node: &str) -> Result<String, String> {
         service.remove("node_name");
     }
     merge(&mut table, own);
+    if table.contains_key("execution_priorities") {
+        return Err("Set execution_priority on each node, not execution_priorities".into());
+    }
+    if !priorities.is_empty() {
+        table.insert(
+            "execution_priorities".into(),
+            Value::try_from(priorities).map_err(|e| e.to_string())?,
+        );
+    }
     table.remove(ENVIRONMENT);
     observed::insert(&mut table);
     bound_sections(&mut table);
@@ -297,7 +308,7 @@ pub fn slices(cluster: &str) -> Result<Vec<(String, String)>, String> {
 /// [`NODES`], with its own table, in the order the file first names each
 /// (`document::keys`; open problem 104): the table keeps its keys in its
 /// names' order, which nothing here may go by.
-fn declared(text: &str, table: &Table) -> Result<Vec<(String, Table)>, String> {
+pub(crate) fn declared(text: &str, table: &Table) -> Result<Vec<(String, Table)>, String> {
     let nodes = match table.get(NODES) {
         None => return Ok(Vec::new()),
         Some(Value::Table(nodes)) if nodes.values().all(Value::is_table) => nodes,

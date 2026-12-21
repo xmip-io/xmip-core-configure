@@ -113,14 +113,12 @@ pub fn serves(unit: &ModuleUnit, stage: Stage) -> bool {
 }
 
 /// The stages a unit of `capability` may serve, where they are fixed by
-/// definition: Promote on receive and Demote on send (the owner,
-/// 2026-10-22), Debatch on receive and in a Work Process (the owner,
-/// 2026-10-27).
+/// definition. Each unit must still declare the stages it supports.
 #[must_use]
 pub const fn fixed_stages(capability: UnitCapability) -> Option<&'static [Stage]> {
     match capability {
         UnitCapability::Promote => Some(&[Stage::Receive]),
-        UnitCapability::Demote => Some(&[Stage::Send]),
+        UnitCapability::Demote => Some(&[Stage::Receive, Stage::Send]),
         UnitCapability::Debatch => Some(&[Stage::Receive, Stage::Process]),
         _ => None,
     }
@@ -296,7 +294,7 @@ mod tests {
     }
 
     #[test]
-    fn promote_serves_receive_and_demote_send_alone_and_a_stage_is_a_stage_word() {
+    fn demote_can_serve_both_directions_and_promote_serves_receive() {
         let of = |capability, stages: &[&str]| ModuleUnit {
             name: "u".into(),
             capability,
@@ -306,8 +304,10 @@ mod tests {
         };
         let wrong = stage_problems("m", &of(UnitCapability::Promote, &["send"]));
         assert!(wrong[0].contains("serves 'receive' alone"), "{wrong:?}");
+        let both = of(UnitCapability::Demote, &["send", "receive"]);
+        assert_eq!(stage_problems("m", &both), [] as [String; 0]);
         assert_eq!(
-            stage_problems("m", &of(UnitCapability::Demote, &["send", "receive"])).len(),
+            stage_problems("m", &of(UnitCapability::Demote, &["process"])).len(),
             1
         );
         let debatch = of(UnitCapability::Debatch, &["receive", "process"]);

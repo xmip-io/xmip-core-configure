@@ -61,6 +61,7 @@ pub fn bound(
     gate: Option<&dyn Gate>,
 ) -> Vec<(Placement, Binding)> {
     let (mut receive, mut send) = (0_usize, 0_usize);
+    let mut destinations = std::collections::BTreeMap::new();
     let mut bound = Vec::new();
     for placement in placements {
         let binding = match placement.placed {
@@ -85,17 +86,22 @@ pub fn bound(
             }
             Placed::Receive | Placed::Send => {
                 let turn = if placement.placed == Placed::Receive {
-                    &mut receive
+                    receive += 1;
+                    receive - 1
                 } else {
-                    &mut send
+                    *destinations
+                        .entry((&placement.application, &placement.name))
+                        .or_insert_with(|| {
+                            send += 1;
+                            send - 1
+                        })
                 };
                 let opened = gate.and_then(|gate| gate.opens(placement));
                 let host = opened.unwrap_or_else(|| {
                     far_ends
-                        .get(far_end_of(*turn, far_ends.len()))
+                        .get(far_end_of(turn, far_ends.len()))
                         .map_or("", String::as_str)
                 });
-                *turn += 1;
                 far_end(host)(placement)
             }
             Placed::Process => continue,

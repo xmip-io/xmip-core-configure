@@ -10,12 +10,14 @@
 //! stage (`node::Capability::satisfies`). Work naming Node capabilities in its
 //! `requires` (`crate::port::REQUIRES`) requires a node declaring each of
 //! them too, as its `[nodes.<name>] capabilities` says
-//! (`crate::cluster::capabilities`). Each Receive Location and Send Port
+//! (`crate::cluster::capabilities`). Each Receive Location and unranked Send Port
 //! goes to one node, round robin in the file's order over the nodes present
 //! that satisfy it (`xcluster::place`), one rotation for each requirement,
 //! so work requiring more never moves the turn of work requiring less; each
 //! Work Process to every node present that satisfies it (`xcluster::every`),
-//! which share its turns through Xmip Storage. Work no node present
+//! which share its turns through Xmip Storage. A ranked Send Port or Work
+//! Process lists all eligible executors in descending execution priority.
+//! Work no node present
 //! satisfies is refused, naming the requirement, every node considered and
 //! the work (ADR-0056 clause 4), never left unplaced. Nothing reads meaning
 //! from a node's name: a name only says which node of the file it is.
@@ -211,11 +213,12 @@ pub fn placing<C: Candidate>(
     cluster: &str,
     nodes: &[C],
 ) -> Result<(Vec<Placement>, Refused), String> {
-    let order = cluster::nodes(cluster)?;
+    let declared = cluster::declared(cluster, &crate::document::read(cluster)?)?;
+    let priorities = crate::execution::priorities(&declared)?;
     let mut nodes: Vec<&C> = nodes.iter().collect();
     nodes.sort_by_key(|one| {
-        let at = order.iter().position(|node| node == one.node());
-        at.unwrap_or(order.len())
+        let at = declared.iter().position(|(node, _)| node == one.node());
+        at.unwrap_or(declared.len())
     });
     let mut rotations: Vec<(Requirement, Rotation)> = Vec::new();
     let mut placed = Vec::new();
@@ -234,11 +237,25 @@ pub fn placing<C: Candidate>(
             .iter()
             .map(|one| (Placed::Process, &one.name, &one.requires, &None));
         for (kind, name, requires, port) in receives.chain(sends).chain(processes) {
-            let on = kind
-                .requirement()
-                .requiring(requires)
+            let on = application
+                .requirement(kind, name, requires)
                 .and_then(|requirement| {
                     let unplaced = |unplaced: Unplaced| unplaced.to_string();
+                    if kind != Placed::Receive && !priorities.is_empty() {
+                        let mut eligible =
+                            xcluster::every(requirement.clone(), &nodes).map_err(unplaced)?;
+                        if eligible
+                            .iter()
+                            .any(|one| priorities.contains_key(one.node()))
+                        {
+                            eligible.sort_by_key(|one| {
+                                std::cmp::Reverse(
+                                    priorities.get(one.node()).copied().unwrap_or_default(),
+                                )
+                            });
+                            return Ok(eligible);
+                        }
+                    }
                     if kind == Placed::Process {
                         return xcluster::every(requirement, &nodes).map_err(unplaced);
                     }
@@ -420,6 +437,54 @@ mod tests {
             .iter()
             .map(|one| (one.name.as_str(), one.node.as_str()))
             .collect()
+    }
+
+    #[test]
+    fn a_subscription_adds_requirements_before_priority_and_never_names_a_worker() {
+        let (source, names) = file([WHOLE, "sending", "sending", "receiving", "sending"]);
+        let mut text = source.replace(
+            "name = \"To A\"",
+            "name = \"To A\"\nrequires = ['outbound']",
+        );
+        for (index, (priority, caps)) in [
+            (2, "['outbound','invoice']"),
+            (20, "['outbound']"),
+            (5, "['invoice','outbound']"),
+            (40, "['invoice','outbound']"),
+            (50, "['invoice']"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let key = format!("[nodes.{}]", names[index]);
+            text = text.replace(
+                &key,
+                &format!("{key}\nexecution_priority = {priority}\ncapabilities = {caps}"),
+            );
+        }
+        text.push_str(
+            r#"
+[[xmip_applications.subscriptions]]
+id = "Invoices"
+destination = { send-port = "To A" }
+requires = ["invoice"]
+filter = "MessageType = 'Invoice'"
+"#,
+        );
+        let nodes = cluster::capabilities(&text).expect("declarations");
+        let workers = |available: &[(String, node::Capability)]| {
+            placements(&text, available)
+                .expect("placed")
+                .into_iter()
+                .filter(|placement| placement.name == "To A")
+                .map(|placement| placement.node)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(workers(&nodes[..2]), [names[0].clone()]);
+        assert_eq!(workers(&nodes), [names[2].clone(), names[0].clone()]);
+        let invalid = format!("{text}node = '{}'\n", names[4]);
+        assert!(placements(&invalid, &nodes).is_err());
+        assert!(placements(&text.replace("priority = 2", "priority = -2"), &nodes).is_err());
     }
 
     #[test]

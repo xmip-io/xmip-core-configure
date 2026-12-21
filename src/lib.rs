@@ -34,6 +34,7 @@ pub mod database;
 pub mod dependency;
 pub mod document;
 pub mod entry;
+pub mod execution;
 pub mod external_peer;
 #[cfg(any(test, feature = "test-support"))]
 #[expect(clippy::panic, reason = "a fixture fails the test it cannot serve")]
@@ -110,6 +111,9 @@ const fn starts() -> bool {
 /// One node's configuration, as the TOML on disk says it (ADR-0031).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct XmipConfigurationDocument {
+    /// Generated from the selected cluster's node tables when slicing.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub execution_priorities: BTreeMap<String, u32>,
     /// The roles the node declares, as its cluster's `[nodes.<name>]`
     /// [`cluster::ROLES`] writes them and the slice gives them: role words
     /// by comma or plus, whose parse is `node::NodeRole`'s. Absent, it
@@ -281,8 +285,8 @@ pub struct ConfiguredLocation {
     pub contract_settings: LocationSettings,
     #[serde(default, skip_serializing_if = "Accept::is_empty")]
     pub accept: Accept,
-    /// Its Preparation Steps in order, its Transformation and, on receive,
-    /// its Promotion and Debatch or, on send, its Demotion: each by its
+    /// Its Preparation Steps in order, its Transformation, its Demotion
+    /// and, on receive, its Promotion and Debatch, each by its
     /// entry's name ([`step`], ADR-0066 amendments 2026-10-22 and
     /// 2026-10-27).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

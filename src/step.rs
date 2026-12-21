@@ -20,7 +20,7 @@
 //! name = "OrdersEdi"
 //! prepare = ["Decompress"]           # Preparation Steps, in order
 //! transform = "EdifactOrderToOrder"
-//! promote = "OrderNumbers"           # receive alone; demote, send alone
+//! promote = "OrderNumbers"           # receive alone; demote on either side
 //! ```
 //!
 //! A node's document and a Xmip Application section each hold the five
@@ -42,10 +42,10 @@
 //! manifest does not declare or declares as another capability, a call's
 //! settings its unit's declaration refuses, an attachment naming no entry,
 //! a unit attached where its stage does not fit, and a Promotion or a
-//! Debatch on send or a Demotion on receive. A Debatch, `debatch =
+//! Debatch on send. A Debatch, `debatch =
 //! "<entry>"`, splits a received Message after Prepare and Message
-//! creation, before the Contract. Running a unit is decided, not built: a node
-//! refuses to start what attaches one (`xmip-core-runtime`).
+//! creation, before the Contract. A node opens supported Application
+//! receive units at startup and refuses unsupported attachments.
 
 mod problems;
 
@@ -208,15 +208,15 @@ pub fn unit_of<'m>(
 
 /// What a node starting by `document` and the `applications` it binds would
 /// have to run of a compiled unit, one sentence each: every Port and
-/// Location that attaches a call. Running a unit is decided, not built, so
-/// a node refuses to start any (`xmip-core-runtime`, startup phase 3).
+/// Location outside the Application receive path. Receive units are opened
+/// against the linked capabilities of the node that starts each Location.
 #[must_use]
 pub fn unrun(
     document: &XmipConfigurationDocument,
     applications: &[XmipApplication],
 ) -> Vec<String> {
     const ATTACHES: &str = "attaches a Preparation Step, Promotion, Demotion, Transformation \
-                            or Debatch, and this runtime runs no compiled unit yet";
+                            or Debatch outside the supported Application receive path";
     let bound = document.applications.iter().flat_map(|binding| {
         let receives = binding
             .receive_locations
@@ -237,18 +237,6 @@ pub fn unrun(
         let of = |kind: &str, name: &str| {
             format!("the {kind} '{name}' of '{}' {ATTACHES}", application.name)
         };
-        let ports = application.receive_ports.iter();
-        unrun.extend(
-            ports
-                .filter(|port| !port.attached().is_empty())
-                .map(|port| of("Receive Port", &port.name)),
-        );
-        let receives = application.receive_locations.iter();
-        unrun.extend(
-            receives
-                .filter(|location| !location.attached().is_empty())
-                .map(|location| of("Receive Location", &location.name)),
-        );
         let sends = application.send_ports.iter();
         unrun.extend(
             sends
@@ -275,7 +263,7 @@ mod tests {
         let refused = unrun(&attaching, &[]);
         assert!(refused[0].contains("the Location 'drop'"), "{refused:?}");
         assert!(
-            refused[0].contains("runs no compiled unit yet"),
+            refused[0].contains("outside the supported Application receive path"),
             "{refused:?}"
         );
     }

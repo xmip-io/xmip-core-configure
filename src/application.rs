@@ -190,6 +190,11 @@ impl XmipApplication {
             .iter()
             .map(|one| ("Receive Location", &one.name, &one.requires))
             .chain(
+                self.subscriptions
+                    .iter()
+                    .map(|one| ("Subscription", &one.id, &one.requires)),
+            )
+            .chain(
                 self.work_processes
                     .iter()
                     .map(|one| ("Work Process", &one.name, &one.requires)),
