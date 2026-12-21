@@ -32,7 +32,7 @@
 //! The names are the cluster's own, chosen by whoever runs it; `<node>`
 //! and `<another>` stand for two.
 //!
-//! [`slice`] writes one node its document: the shared sections and the
+//! [`slice()`] writes one node its document: the shared sections and the
 //! node's own, the node's value winning where both say one. Tables merge
 //! key by key; an array of tables that each have a `name` —
 //! `[[receive_locations]]`, `[[applications]]` — merges entry by entry on
@@ -296,7 +296,7 @@ fn sliced(cluster: &str, node: &str) -> Result<String, String> {
 /// surface validates a cluster's file by, one node at a time.
 ///
 /// # Errors
-/// As [`slice`], for the first node that does not slice.
+/// As [`slice()`], for the first node that does not slice.
 pub fn slices(cluster: &str) -> Result<Vec<(String, String)>, String> {
     nodes(cluster)?
         .into_iter()

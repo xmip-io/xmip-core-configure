@@ -70,7 +70,7 @@ impl ModuleConfiguration {
     /// one sentence each: the module or a unit not declared to work offline
     /// (the owner, 2026-10-22: *We can only use standards, code and
     /// compiled units that explicitly work offline!*), a unit named twice,
-    /// its stages ([`stage_problems`]), and a setting not declared as one
+    /// its stages (`stage_problems`), and a setting not declared as one
     /// reads.
     #[must_use]
     pub fn problems(&self) -> Vec<String> {
