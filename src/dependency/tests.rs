@@ -1,5 +1,6 @@
 use super::*;
 use crate::fixture::test_cluster;
+use crate::section;
 
 /// The Reference Environment: every Application connected, each Receive
 /// Location at its Receive Port and on a node, each Subscription to what it

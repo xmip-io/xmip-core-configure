@@ -16,13 +16,15 @@
 //! Grouped by Application, as the file groups its routes, until the
 //! integration is the file's unit (open problem 64).
 
+pub mod inventory;
+
 use route::Subscriber;
 
+use crate::ModuleConfiguration;
 use crate::application::XmipApplication;
 use crate::party::PartyConfiguration;
 use crate::placed::Placed;
-use crate::placed::running::{Runs, runs};
-use crate::{ModuleConfiguration, cluster, party, section};
+use crate::placed::running::Runs;
 
 /// Something an Application connects, by its kind and name.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -137,15 +139,10 @@ pub struct Connected {
 /// Where the file does not read or slice, or its Applications, nodes or
 /// Parties do not read.
 pub fn of(cluster: &str) -> Result<Vec<Connected>, String> {
-    let runs = runs(cluster)?;
-    let parties = party::parties(cluster)?;
-    let mut modules: Vec<(String, Vec<ModuleConfiguration>)> = Vec::new();
-    for (node, slice) in cluster::slices(cluster)? {
-        modules.push((node, crate::parse_toml(&slice)?.modules));
-    }
-    Ok(section::applications(cluster)?
-        .iter()
-        .map(|application| connected(application, &runs, &parties, &modules))
+    Ok(inventory::read(cluster)?
+        .integrations
+        .into_iter()
+        .map(|one| one.connected)
         .collect())
 }
 

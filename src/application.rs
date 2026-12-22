@@ -58,6 +58,12 @@ pub struct XmipApplication {
     /// What the Application is called, the developer's name; what a binding
     /// names it by.
     pub name: String,
+    /// Optional containment in the integration browser, independent of routing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_integration: Option<String>,
+    /// Other integrations required by this design, independent of placement.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub depends_on: Vec<String>,
     /// The Receive Ports its Receive Locations belong to: each keeps
     /// Message creation and Publication (`runtime-model.md` section 6).
     #[serde(default)]
