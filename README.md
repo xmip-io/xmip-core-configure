@@ -1,5 +1,7 @@
 # xmip-core-configure
 
+[Promote an Integration between environments](doc/integration-promotion.md)
+
 Reads and validates Xmip's configuration and turns it into the typed
 configuration the runtime runs by. It interprets configuration; it neither
 runs it nor keeps durable state.

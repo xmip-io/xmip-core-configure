@@ -1,0 +1,89 @@
+//! Resolve typed references inside bindings only, never by rewriting TOML text.
+
+use serde::Deserialize;
+use toml::{Table, Value};
+
+use super::{import_with_bindings, profile, write};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SiteValues {
+    variables: Table,
+}
+
+/// Stage the same design and binding definitions with the selected site's
+/// values. A reference occupies a whole TOML value. No host variables,
+/// files, commands or Secret stores are consulted.
+///
+/// # Errors
+/// Refuse unbound references, embedded credentials and invalid bindings.
+pub fn import_with_variables(
+    target: &str,
+    package: &str,
+    bindings: &str,
+    site: &str,
+) -> Result<String, String> {
+    let values: SiteValues = toml::from_str(site)
+        .map_err(|_| "Expected a TOML [variables] table in the site file".to_owned())?;
+    let mut profile: Value =
+        toml::from_str(bindings).map_err(|_| "Invalid binding profile TOML".to_owned())?;
+    let applications = profile
+        .get_mut("applications")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| "Expected [[applications]] in the binding profile".to_owned())?;
+    for application in applications {
+        for kind in ["receive_locations", "send_ports", "work_processes"] {
+            if let Some(entries) = application.get_mut(kind).and_then(Value::as_array_mut) {
+                for entry in entries {
+                    for field in ["node", "address", "start", "settings", "contract_settings"] {
+                        if let Some(value) = entry.get_mut(field) {
+                            resolve(value, &values.variables)?;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    profile::check_settings(&profile)?;
+    // A type error should identify the binding problem without echoing
+    // site values to a deployment log.
+    let resolved = write(&profile)?;
+    profile::validate_shape(&resolved)?;
+    import_with_bindings(target, package, &resolved)
+}
+
+fn resolve(value: &mut Value, variables: &Table) -> Result<(), String> {
+    match value {
+        Value::Table(table) if table.contains_key("variable") => {
+            let name = table
+                .get("variable")
+                .and_then(Value::as_str)
+                .filter(|name| !name.trim().is_empty() && table.len() == 1)
+                .ok_or_else(|| "A binding variable needs a name and no other fields".to_owned())?;
+            let supplied = variables
+                .get(name)
+                .ok_or_else(|| format!("Missing binding variable '{name}'"))?;
+            if !matches!(
+                supplied,
+                Value::String(_) | Value::Integer(_) | Value::Boolean(_) | Value::Float(_)
+            ) {
+                return Err(format!(
+                    "Expected a scalar value for binding variable '{name}'"
+                ));
+            }
+            *value = supplied.clone();
+        }
+        Value::Table(table) => {
+            for (_, child) in table.iter_mut() {
+                resolve(child, variables)?;
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                resolve(item, variables)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}

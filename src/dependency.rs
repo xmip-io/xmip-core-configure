@@ -17,6 +17,7 @@
 //! integration is the file's unit (open problem 64).
 
 pub mod inventory;
+pub mod package;
 
 use route::Subscriber;
 
