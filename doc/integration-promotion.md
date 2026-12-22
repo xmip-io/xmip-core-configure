@@ -6,24 +6,38 @@ A Receive Location names the allowed source Parties in `accept.party`. A Send
 Port or Location names the destination in `party`. One Party can serve both
 directions. The environment owns its identities and resolves their Secrets.
 
-## Offline build pipeline
+## Offline promotion
 
-Run the developer tool from the workspace with the dependencies available locally.
-Each command creates a new file and refuses to overwrite an existing one.
-
-```powershell
-$tool = @('run', '--offline', '--locked', '-p', 'xmip-core-configure',
-          '--example', 'integration', '--')
-cargo @tool export Dev.xmip 'Order to cash' Orders.toml
-cargo @tool import Production.xmip Orders.toml Candidate.xmip Production.bindings.toml
-```
-
-Omit the last argument to retain existing target bindings. To inspect explicit
-bindings already in a site configuration, run the following at that site.
+Export the design once. At the target, stage a new configuration for review.
+Every command below needs a fresh output path. The current configuration stays intact.
 
 ```powershell
-cargo @tool bindings Production.xmip Orders.toml Current.bindings.toml
+xmip integration export Dev.xmip 'Order to cash' Orders.toml
+xmip integration bindings Production.xmip Orders.toml Current.bindings.toml
+xmip integration import Production.xmip Orders.toml Candidate.xmip Production.bindings.toml
 ```
+
+Omit the profile on import to keep the target's existing bindings. The bindings
+command extracts the explicit settings already present at the site. Keep that
+file local. Use the same package and profile from PowerShell as follows.
+
+```powershell
+Export-XmipIntegration -Path Dev.xmip -Name 'Order to cash' -OutFile Orders.toml
+Import-XmipIntegration -Path Production.xmip -Package Orders.toml -OutFile Review.xmip `
+    -Bindings Production.bindings.toml -Values Production.values.toml
+```
+
+Use `-Values` only with a profile that declares variables. Both cmdlets accept
+`-WhatIf` to preview file creation. Run the import to check the design.
+
+In VS Code, right-click the source configuration and choose **Export Integration
+with Dependencies…**. Select the Integration and a new TOML file. On the target,
+use **Export Integration Bindings…** to inspect site settings or **Import Integration
+for Review…** to select a package and optional site files. Compare the candidate
+with the target in the diff editor. The extension requires the Xmip language
+server and a runtime library with `xmip_integration_v1`.
+
+## Site profiles
 
 The binding file uses ordinary `[[applications]]` tables. For example, the
 following site binds two Locations to one Party and supplies its own addresses.
@@ -81,7 +95,7 @@ enabled = true
 ```
 
 ```powershell
-cargo @tool import Production.xmip Billing.toml Candidate.xmip `
+xmip integration import Production.xmip Billing.toml Candidate.xmip `
     Billing.bindings.toml Production.values.toml
 ```
 

@@ -45,6 +45,19 @@ pub struct Storage {
     pub nodes: Vec<(String, u32)>,
 }
 
+impl Storage {
+    /// The configured host, before deployment translates it to an address.
+    #[must_use]
+    pub fn witness_host(&self) -> Option<&str> {
+        self.witness
+            .as_ref()?
+            .address
+            .as_str()
+            .rsplit_once(':')
+            .map(|(host, _)| host)
+    }
+}
+
 /// One piece of work: a Receive Location, a Send Port or a Work Process.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Work {
@@ -167,7 +180,11 @@ fn on(runs: &Runs, placed: Placed, application: &str, name: &str) -> Vec<String>
 }
 
 /// The Storage nodes the cluster's file lists.
-fn storage(cluster: &str) -> Result<Storage, String> {
+/// Read only the Storage set and its optional arbitration endpoint.
+///
+/// # Errors
+/// Invalid cluster or witness settings.
+pub fn storage(cluster: &str) -> Result<Storage, String> {
     let table = document::read(cluster)?;
     let listed = match table
         .get("storage")

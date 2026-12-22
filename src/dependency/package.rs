@@ -9,6 +9,8 @@ use super::inventory;
 use crate::{ApplicationSection, Correlation, XmipApplication};
 
 mod conflicts;
+mod stage;
+pub use stage::stage;
 mod profile;
 mod variables;
 pub use profile::{bindings, import_with_bindings};
