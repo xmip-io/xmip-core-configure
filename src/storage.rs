@@ -19,7 +19,7 @@
 //! Each address is `host:port`, a host name or an address, IPv6 in
 //! brackets; the list names each once. More than one is the safety: a node
 //! carries on through the next while a standby is stopped, and a stopped
-//! primary is waited for until a witness exists. Every Storage node of
+//! primary is waited for without a witness. Every Storage node of
 //! the cluster lists the same nodes, itself among them, in the same order:
 //! the first listed is the first primary, and the others its standbys
 //! (ADR-0056, amendment 2026-10-22).
@@ -216,6 +216,12 @@ mod tests {
     fn a_witness_is_separate_from_the_storage_pair() {
         let pair = r#"nodes = ["first:1", "second:2"]"#;
         let witness = r#"witness = { address = "third:3", set = 7 }"#;
+        assert!(
+            read(r#"nodes = ["first:1"]"#)
+                .expect("reads")
+                .problems()
+                .is_empty()
+        );
         let text = format!("{pair}\n{witness}");
         let storage = read(&text).expect("reads");
         assert_eq!(storage.problems(), [] as [String; 0]);

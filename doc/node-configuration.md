@@ -766,9 +766,14 @@ anchors = "tls/anchors.pem"
   Paths are relative to the configuration file. A node listing Storage
   nodes and naming none of them is refused as it starts, in words.
 
-### Optional independent witness for a Storage pair
+### Ownership and the witness role
 
-On both peers, add the following to the Storage configuration above.
+A single embedded store owns its data locally. For automatic takeover
+after unexpected primary loss, the database administrator may configure
+the same witness on both embedded stores. Omitting it retains planned
+handover and waits for a missing primary.
+Database-managed availability groups have their own membership and election
+rules. Their replica count cannot be inferred from the number of Xmip nodes.
 
 ```toml
 [storage.witness]
@@ -776,9 +781,11 @@ address = "arbiter.example:7443"
 set = 17
 ```
 
-Use a dedicated third Xmip node with the Storage role, its own durable
+Use a separate Xmip node declaring `roles = "witness"`, its own durable
 local database, `[storage] listen`, certificate, key and anchors. On that
-node omit `nodes` and `witness` so it serves independently. Allow the
+node's standalone file omit `nodes` and `witness`. Cluster slicing does this
+for a witness-only node. A node combining witness and message roles must
+use its own local database for grants and the listed stores for Messages. Allow the
 pair's identities through mutual TLS. Give each pair its own positive
 32-bit set number on that endpoint. Reserve that database for arbitration.
 Do not place the witness behind a load balancer with independent databases.

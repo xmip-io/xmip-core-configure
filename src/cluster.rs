@@ -257,6 +257,22 @@ fn sliced(cluster: &str, node: &str) -> Result<String, String> {
         service.remove("node_name");
     }
     merge(&mut table, own);
+    // The witness arbitrates locally and never joins the replication set.
+    if table
+        .get("roles")
+        .and_then(Value::as_str)
+        .is_some_and(|roles| {
+            NodeRole::declared(roles).is_ok_and(|list| list == [NodeRole::Witness])
+        })
+        && let Some(storage) = table.get_mut("storage").and_then(Value::as_table_mut)
+    {
+        storage.remove("database");
+        storage.remove("nodes");
+        storage.remove("witness");
+        for domain in ["runtime", "administration", "audit"] {
+            table.remove(domain);
+        }
+    }
     if table.contains_key("execution_priorities") {
         return Err("Set execution_priority on each node, not execution_priorities".into());
     }
@@ -399,6 +415,27 @@ mod tests {
     use crate::fixture::{TestCluster, test_cluster};
     use crate::section::ApplicationSection;
     use crate::storage::StorageAddress;
+
+    #[test]
+    fn a_witness_has_its_own_listener_and_never_joins_the_pair() {
+        let cluster = test_cluster();
+        let name = &cluster.with_role("witness").name;
+        let text = slice(&cluster.text, name).expect("witness slice");
+        let own = crate::parse_toml(&text).expect("witness").storage;
+        assert!(own.listen.is_some() && own.nodes.is_empty() && own.witness.is_none());
+        for (peer, _) in storage_places(&cluster.text).expect("peers") {
+            let text = slice(&cluster.text, &peer).expect("peer slice");
+            let pair = crate::parse_toml(&text).expect("storage").storage;
+            assert_eq!(pair.nodes.len(), 2);
+            assert!(
+                pair.witness
+                    .expect("authority")
+                    .address
+                    .as_str()
+                    .starts_with(name)
+            );
+        }
+    }
 
     /// The cluster under test, written from the test cluster's names: the
     /// first node gives its own service name, tuning and Locations, the

@@ -39,6 +39,8 @@ pub struct Redundancy {
 pub struct Storage {
     /// Each entry as written, `host:port`.
     pub listed: Vec<String>,
+    /// Independent grant endpoint and set, excluded from the data copies.
+    pub witness: Option<crate::storage::WitnessConfiguration>,
     /// Each entry naming a node of the file, with its place in the list.
     pub nodes: Vec<(String, u32)>,
 }
@@ -178,7 +180,15 @@ fn storage(cluster: &str) -> Result<Storage, String> {
             .collect(),
         _ => Vec::new(),
     };
+    let witness = table
+        .get("storage")
+        .and_then(|value| value.get("witness"))
+        .cloned()
+        .map(Value::try_into)
+        .transpose()
+        .map_err(|why| format!("{why}"))?;
     Ok(Storage {
+        witness,
         listed,
         nodes: cluster::storage_places(cluster)?,
     })
