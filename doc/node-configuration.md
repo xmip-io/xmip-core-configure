@@ -749,17 +749,11 @@ key = "tls/node.key"
 anchors = "tls/anchors.pem"
 ```
 
-- **`nodes`**: each `host:port`, a host name or an address, IPv6 in
-  brackets, each once. More than one is the safety: a node carries on
-  through the next while a standby is stopped, and a stopped primary is
-  waited for until a witness exists. An address without its port is
-  refused in words, and so is a Storage node named twice. A node declaring
-  the Storage role that lists them is one of several, which every Storage
-  node of the cluster lists in the same order: the first listed is the first
-  primary, the others its standbys. One is promoted only where every one
-  listed answers and none is a primary, so a primary that is gone is
-  waited for, never replaced, until there is a witness (ADR-0056,
-  amendments 2026-10-22 and 2026-11-08).
+- **`nodes`** lists distinct addresses in the same order on every peer.
+  Without a witness, a primary lost without a handover is waited for.
+  All peers must answer the crash election. A planned stop can hand over.
+- **`witness`** is optional for exactly two peers. The same setting on
+  both peers requires synchronous replication and an independent grant.
 - **`listen`**: where a node declaring the Storage role serves Xmip Storage
   to the nodes reaching it, the node's address and the Storage plane's port
   (ADR-0067, amendment 2026-10-22); read by such a node alone, so one
@@ -771,6 +765,33 @@ anchors = "tls/anchors.pem"
   certificate must reach, the cluster's own (`New-XmipCertificate -Node`).
   Paths are relative to the configuration file. A node listing Storage
   nodes and naming none of them is refused as it starts, in words.
+
+### Optional independent witness for a Storage pair
+
+On both peers, add the following to the Storage configuration above.
+
+```toml
+[storage.witness]
+address = "arbiter.example:7443"
+set = 17
+```
+
+Use a dedicated third Xmip node with the Storage role, its own durable
+local database, `[storage] listen`, certificate, key and anchors. On that
+node omit `nodes` and `witness` so it serves independently. Allow the
+pair's identities through mutual TLS. Give each pair its own positive
+32-bit set number on that endpoint. Reserve that database for arbitration.
+Do not place the witness behind a load balancer with independent databases.
+Keep its clock stable and its claim database intact. Stop both peers
+before changing the authority or enabling the option on an existing pair.
+
+The primary renews at the Storage silence interval. It stops serving
+after three such intervals without renewal. The witness reserves ownership
+for six intervals from its last grant or renewal. Set `[tuning] storage_silence`
+on both peers to override the measured interval. Network and startup time
+add to the observed handover. Losing either disk pauses writes until the
+pair is ready. Losing the witness eventually fences the writer even if
+both disks are healthy. A witness stores arbitration metadata only.
 
 ## Through which proxy a node reaches, and whom it accepts through: `[proxy]`
 

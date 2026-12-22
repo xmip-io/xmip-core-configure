@@ -47,6 +47,9 @@ pub struct StorageConfiguration {
     /// The Storage nodes, in the order round robin starts from.
     #[serde(default)]
     pub nodes: Vec<StorageAddress>,
+    /// Independent arbitration and synchronous replication for a pair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub witness: Option<WitnessConfiguration>,
     /// Where a node declaring the Storage role serves Xmip Storage:
     /// `host:port`, the node's address and the Storage plane's port
     /// (ADR-0067, amendment 2026-10-13). Read by such a node alone.
@@ -67,6 +70,14 @@ pub struct StorageConfiguration {
     /// Storage node before one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub database: Option<DatabaseConfiguration>,
+}
+
+/// One independent Xmip endpoint and the claim reserved for this Storage pair.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WitnessConfiguration {
+    pub address: StorageAddress,
+    pub set: std::num::NonZeroU32,
 }
 
 /// What a node presents and trusts over Xmip's TLS to and as a Storage
@@ -124,6 +135,16 @@ impl StorageConfiguration {
     #[must_use]
     pub fn problems(&self) -> Vec<String> {
         let mut problems = Vec::new();
+        if let Some(witness) = &self.witness {
+            if self.nodes.len() != 2 {
+                problems.push("[storage.witness] requires exactly two Storage nodes".into());
+            }
+            if self.nodes.contains(&witness.address)
+                || self.listen.as_deref() == Some(witness.address.as_str())
+            {
+                problems.push("[storage.witness] address must be independent of both peers".into());
+            }
+        }
         for (index, node) in self.nodes.iter().enumerate() {
             if self.nodes[..index].contains(node) {
                 problems.push(format!("[storage] nodes names '{node}' twice"));
@@ -189,6 +210,25 @@ mod tests {
 
     fn read(text: &str) -> Result<StorageConfiguration, String> {
         toml::from_str(text).map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn a_witness_is_separate_from_the_storage_pair() {
+        let pair = r#"nodes = ["first:1", "second:2"]"#;
+        let witness = r#"witness = { address = "third:3", set = 7 }"#;
+        let text = format!("{pair}\n{witness}");
+        let storage = read(&text).expect("reads");
+        assert_eq!(storage.problems(), [] as [String; 0]);
+        assert_eq!(storage.witness.expect("configured").set.get(), 7);
+        assert!(read(&text.replace("set = 7", "set = 0")).is_err());
+        assert_eq!(read(witness).expect("reads").problems().len(), 1);
+        assert_eq!(
+            read(&text.replace("third:3", "first:1"))
+                .expect("reads")
+                .problems()
+                .len(),
+            1
+        );
     }
 
     #[test]
