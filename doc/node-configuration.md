@@ -792,10 +792,19 @@ Do not place the witness behind a load balancer with independent databases.
 Keep its clock stable and its claim database intact. Stop both peers
 before changing the authority or enabling the option on an existing pair.
 
-The primary renews at the Storage silence interval. It stops serving
-after three such intervals without renewal. The witness reserves ownership
-for six intervals from its last grant or renewal. Set `[tuning] storage_silence`
-on both peers to override the measured interval. Network and startup time
+The primary calculates its witness renewal interval separately from failure
+detection. It starts at a quarter of the current Storage silence interval.
+It allows more time when four measured witness round trips would take
+longer, capping that allowance at `storage_timeout`. Slow replies raise
+the estimate immediately. Each faster reply can lower it by up to a quarter.
+Set `storage_witness_renew` in `[tuning]` on both peers to override the
+calculation. Allow time for network delays, durable writes and startup.
+
+The writer stops serving three renewal intervals after starting its last
+successful request. The witness reserves ownership for six intervals from
+the grant and never shortens an existing reservation. For example, with
+two seconds of silence and fast replies, the writer renews every half
+second and the witness reserves three seconds. Network and startup time
 add to the observed handover. Losing either disk pauses writes until the
 pair is ready. Losing the witness eventually fences the writer even if
 both disks are healthy. A witness stores arbitration metadata only.
