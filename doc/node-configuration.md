@@ -809,6 +809,23 @@ add to the observed handover. Losing the witness eventually fences the
 writer even if both disks are healthy. A witness stores arbitration
 metadata only.
 
+When another writer holds the reservation, the witness replies with the
+remaining duration on its own clock. A standby checks the peer during that
+wait. It follows a returning primary and otherwise requests a fresh grant.
+The remaining duration is a scheduling hint. It grants no ownership.
+
+By default the standby caps each reservation wait at the current Storage
+silence interval. Set `storage_witness_retry` in cluster or node `[tuning]`
+to override that cap independently of renewal. For example, `"750ms"`
+allows an earlier recheck of a longer reservation. A short reservation
+still takes precedence. The heartbeat paces retries when a reservation
+has almost expired or no estimate is available. Reducing the cap can
+increase arbitration traffic.
+
+Upgrade the witness endpoint before upgrading the Storage peers. It still
+accepts ordinary claims from older peers. A new peer requires support for
+the reservation request to acquire ownership and fails closed without it.
+
 A promoted writer can serve reads before its standby returns. Without a
 confirmed standby it refuses a new engine write immediately. Once a write
 starts, the writer still waits for the standby to persist that position.
