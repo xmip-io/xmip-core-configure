@@ -805,9 +805,15 @@ successful request. The witness reserves ownership for six intervals from
 the grant and never shortens an existing reservation. For example, with
 two seconds of silence and fast replies, the writer renews every half
 second and the witness reserves three seconds. Network and startup time
-add to the observed handover. Losing either disk pauses writes until the
-pair is ready. Losing the witness eventually fences the writer even if
-both disks are healthy. A witness stores arbitration metadata only.
+add to the observed handover. Losing the witness eventually fences the
+writer even if both disks are healthy. A witness stores arbitration
+metadata only.
+
+A promoted writer can serve reads before its standby returns. Without a
+confirmed standby it refuses a new engine write immediately. Once a write
+starts, the writer still waits for the standby to persist that position.
+A timeout at this stage leaves the outcome uncertain. Reconcile the original
+Journey ID before retrying. The witness never counts as a data copy.
 
 ## Through which proxy a node reaches, and whom it accepts through: `[proxy]`
 
