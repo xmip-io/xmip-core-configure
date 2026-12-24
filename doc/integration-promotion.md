@@ -109,6 +109,46 @@ Keep credentials out of the values file. The local Party supplies the
 identity and its Secret reference. Provision actual Secrets separately
 through the site's approved Secret store.
 
+## Preview a cluster with environment values
+
+In the VS Code designer choose **Xmip: Apply Environment Values for Review…**.
+Select the values file and a new output file. Compare the candidate with the
+source before using it. The CLI and PowerShell use the same preprocessor.
+
+For example, the design can contain an explicit value reference.
+
+```toml
+[service]
+short_name = { variable = "cluster_code" }
+
+[nodes.Inbound]
+roles = "receiving"
+```
+
+Supply the value from a separate TOML file at the target site.
+
+```toml
+[variables]
+cluster_code = "Trial"
+```
+
+Choose one of these commands to create a review copy.
+
+```powershell
+xmip integration preprocess Design.xmip Site.toml Review.xmip
+Resolve-XmipEnvironment -Path Design.xmip -Values Site.toml -OutFile Review.xmip
+```
+
+Only explicit inline references are replaced. Strings, integers, floats and
+booleans retain their types. A string containing placeholder text stays literal.
+A missing variable or a table or array supplied as a replacement stops the
+operation. Keep credentials at the target with the Party. Use ordinary
+configuration validation and Reports to review the resulting field values.
+
+This step leaves the source file and the inventory of nodes in place.
+It creates a separate file for review without provisioning or publishing.
+Changing the number of nodes between environments remains open.
+
 ## What moves
 
 The package includes the selected design, its descendants, explicit

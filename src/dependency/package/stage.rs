@@ -1,7 +1,7 @@
 //! Offline Integration promotion for source-controlled build pipelines.
+use crate::dependency::package;
 use std::fs::{OpenOptions, read_to_string};
 use std::io::Write;
-use crate::dependency::package;
 
 /// Stage one new file, leaving inputs and existing outputs untouched.
 ///
@@ -10,6 +10,7 @@ use crate::dependency::package;
 pub fn stage(args: &[String]) -> Result<(), String> {
     let [action, source, argument, output, rest @ ..] = args else {
         return Err(concat!(
+            "preprocess DESIGN.xmip VALUES.toml CANDIDATE.xmip | ",
             "export SOURCE.xmip NAME PACKAGE.toml | ",
             "bindings SOURCE.xmip PACKAGE.toml PROFILE.toml | ",
             "import TARGET.xmip PACKAGE.toml CANDIDATE.xmip [PROFILE.toml [VALUES.toml]]"
@@ -21,6 +22,7 @@ pub fn stage(args: &[String]) -> Result<(), String> {
         return Err("Unexpected arguments".into());
     }
     let result = match action.as_str() {
+        "preprocess" => package::preprocess(&read(source)?, &read(argument)?)?,
         "bindings" => package::bindings(&read(source)?, &read(argument)?)?,
         "import" if rest.len() == 2 => package::import_with_variables(
             &read(source)?,

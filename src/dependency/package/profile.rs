@@ -46,42 +46,7 @@ pub(super) fn check_settings(value: &toml::Value) -> Result<(), String> {
     match value {
         toml::Value::Table(fields) => {
             for (name, value) in fields {
-                let key = name.to_ascii_lowercase().replace(['-', '_'], "");
-                if matches!(
-                    key.as_str(),
-                    "secret"
-                        | "password"
-                        | "passwd"
-                        | "token"
-                        | "accesstoken"
-                        | "apikey"
-                        | "privatekey"
-                        | "clientsecret"
-                        | "authorization"
-                ) {
-                    return Err(format!("Use a Party reference instead of '{name}'"));
-                }
-                if key == "address"
-                    && let Some(address) = value.as_str()
-                {
-                    let host = address.split_once("://").map_or(address, |(_, rest)| rest);
-                    if host
-                        .split('/')
-                        .next()
-                        .is_some_and(|host| host.contains('@'))
-                        || address
-                            .to_ascii_lowercase()
-                            .split(['?', '&', ';'])
-                            .any(|part| {
-                                matches!(
-                                    part.split('=').next(),
-                                    Some("token" | "password" | "sig" | "key")
-                                )
-                            })
-                    {
-                        return Err("Review the address for embedded credentials".into());
-                    }
-                }
+                check_field(name, value)?;
                 check_settings(value)?;
             }
         }
@@ -238,4 +203,44 @@ pub(super) fn validate_shape(text: &str) -> Result<(), String> {
     toml::from_str::<Profile>(text)
         .map(|_| ())
         .map_err(|_| "Binding value does not match the target field type".to_owned())
+}
+
+pub(super) fn check_field(name: &str, value: &toml::Value) -> Result<(), String> {
+    let key = name.to_ascii_lowercase().replace(['-', '_'], "");
+    if matches!(
+        key.as_str(),
+        "secret"
+            | "password"
+            | "passwd"
+            | "token"
+            | "accesstoken"
+            | "apikey"
+            | "privatekey"
+            | "clientsecret"
+            | "authorization"
+    ) {
+        return Err(format!("Use a Party reference instead of '{name}'"));
+    }
+    if key == "address"
+        && let Some(address) = value.as_str()
+    {
+        let host = address.split_once("://").map_or(address, |(_, rest)| rest);
+        if host
+            .split('/')
+            .next()
+            .is_some_and(|host| host.contains('@'))
+            || address
+                .to_ascii_lowercase()
+                .split(['?', '&', ';'])
+                .any(|part| {
+                    matches!(
+                        part.split('=').next(),
+                        Some("token" | "password" | "sig" | "key")
+                    )
+                })
+        {
+            return Err("Review the address for embedded credentials".into());
+        }
+    }
+    Ok(())
 }

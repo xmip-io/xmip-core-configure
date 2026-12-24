@@ -23,8 +23,7 @@ pub fn import_with_variables(
     bindings: &str,
     site: &str,
 ) -> Result<String, String> {
-    let values: SiteValues = toml::from_str(site)
-        .map_err(|_| "Expected a TOML [variables] table in the site file".to_owned())?;
+    let values = site_values(site)?;
     let mut profile: Value =
         toml::from_str(bindings).map_err(|_| "Invalid binding profile TOML".to_owned())?;
     let applications = profile
@@ -37,7 +36,7 @@ pub fn import_with_variables(
                 for entry in entries {
                     for field in ["node", "address", "start", "settings", "contract_settings"] {
                         if let Some(value) = entry.get_mut(field) {
-                            resolve(value, &values.variables)?;
+                            resolve(value, &values)?;
                         }
                     }
                 }
@@ -60,18 +59,7 @@ fn resolve(value: &mut Value, variables: &Table) -> Result<(), String> {
                 .and_then(Value::as_str)
                 .filter(|name| !name.trim().is_empty() && table.len() == 1)
                 .ok_or_else(|| "A binding variable needs a name and no other fields".to_owned())?;
-            let supplied = variables
-                .get(name)
-                .ok_or_else(|| format!("Missing binding variable '{name}'"))?;
-            if !matches!(
-                supplied,
-                Value::String(_) | Value::Integer(_) | Value::Boolean(_) | Value::Float(_)
-            ) {
-                return Err(format!(
-                    "Expected a scalar value for binding variable '{name}'"
-                ));
-            }
-            *value = supplied.clone();
+            *value = scalar(variables, name)?.clone();
         }
         Value::Table(table) => {
             for (_, child) in table.iter_mut() {
@@ -86,4 +74,25 @@ fn resolve(value: &mut Value, variables: &Table) -> Result<(), String> {
         _ => {}
     }
     Ok(())
+}
+
+pub(super) fn site_values(site: &str) -> Result<Table, String> {
+    toml::from_str::<SiteValues>(site)
+        .map(|site| site.variables)
+        .map_err(|_| "Expected a TOML [variables] table in the site file".to_owned())
+}
+
+pub(super) fn scalar<'a>(variables: &'a Table, name: &str) -> Result<&'a Value, String> {
+    let supplied = variables
+        .get(name)
+        .ok_or_else(|| format!("Missing binding variable '{name}'"))?;
+    if !matches!(
+        supplied,
+        Value::String(_) | Value::Integer(_) | Value::Boolean(_) | Value::Float(_)
+    ) {
+        return Err(format!(
+            "Expected a scalar value for binding variable '{name}'"
+        ));
+    }
+    Ok(supplied)
 }
