@@ -73,7 +73,15 @@ fn bound_work_operates_under_the_contexts_its_binding_says() {
         send("To X", ""),
         send("To S", "secret = \"s.own\"\n"),
     );
+    let shared = text.replace("purpose = \"send\"", "purpose = \"both\"");
     let residences = of(&text, &linked()).expect("reads");
+    let also = of(&shared, &linked()).expect("both is valid for send");
+    let contexts = also[1].residency.contexts();
+    assert!(
+        contexts
+            .iter()
+            .any(|(context, _)| context.fact("secret") == Some("p.ssh"))
+    );
     let first = &residences[0].residency;
     let contexts = first.contexts();
     assert_eq!(contexts.len(), 2, "{contexts:?}");

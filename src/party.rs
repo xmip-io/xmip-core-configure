@@ -64,6 +64,14 @@ pub struct PartyConfiguration {
 }
 
 impl PartyConfiguration {
+    /// Select identities in declaration order before looking up any Secret.
+    /// Both applies to Receive and Send alone.
+    pub fn configured_for(&self, purpose: Purpose) -> impl Iterator<Item = &PartyIdentity> {
+        self.identities
+            .iter()
+            .filter(move |identity| identity.purpose.allows(purpose))
+    }
+
     /// A Party written now: `name`, its `identities`, and an identifier
     /// minted for it, once. What every surface that writes a Party calls.
     #[must_use]

@@ -363,11 +363,11 @@ pub fn problems(document: &XmipConfigurationDocument, bound: &Bound) -> Vec<Stri
 pub(crate) fn sending(parties: &[PartyConfiguration], party: &str) -> Option<&'static str> {
     match parties.iter().find(|declared| declared.name == party) {
         None => Some("which [[parties]] does not declare"),
-        Some(declared) => (!declared
-            .identities
-            .iter()
-            .any(|identity| identity.purpose.allows(Purpose::Send)))
-        .then_some("which holds no identity for send"),
+        Some(declared) => declared
+            .configured_for(Purpose::Send)
+            .next()
+            .is_none()
+            .then_some("which holds no identity for send"),
     }
 }
 

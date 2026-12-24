@@ -206,10 +206,8 @@ impl Integration {
     ) {
         self.add("Parties", name, nodes);
         if let Some(party) = parties.iter().find(|party| party.name == name) {
-            for identity in &party.identities {
-                if identity.purpose.allows(purpose)
-                    && let Some(secret) = &identity.secret
-                {
+            for identity in party.configured_for(purpose) {
+                if let Some(secret) = &identity.secret {
                     self.add("Secrets", secret, nodes);
                 }
             }

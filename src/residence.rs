@@ -197,9 +197,7 @@ impl Reading<'_> {
             });
         }
         let declared = self.parties.iter().filter(|one| one.name == party);
-        let sending = declared
-            .flat_map(|one| &one.identities)
-            .filter(|identity| identity.purpose == Purpose::Send);
+        let sending = declared.flat_map(|one| one.configured_for(Purpose::Send));
         sending
             .map(|identity| {
                 let context = IdentityContext::new(&self.named(&identity.mechanism)?)
