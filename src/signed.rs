@@ -136,6 +136,12 @@ pub fn split(text: &str) -> Result<(&str, Option<Signature>), String> {
     };
     let table: Table = toml::from_str(&text[at..])
         .map_err(|error| format!("its {TABLE} table does not read: {}", error.message()))?;
+    // The final four lines delimit the signed metadata. A newline here
+    // would let an editor move text across the signed slice boundary.
+    if table.signature.cluster.contains(['\r', '\n']) || table.signature.node.contains(['\r', '\n'])
+    {
+        return Err("signature cluster and node must each fit on one line".to_string());
+    }
     Ok((&text[..at], Some(table.signature)))
 }
 
@@ -221,6 +227,16 @@ mod tests {
         assert_matches!(split(&more), Err(_));
         let fewer = joined("", &signature()).replace("serial = ", "# ");
         assert_matches!(split(&fewer), Err(_), "a table without its serial");
+    }
+
+    #[test]
+    fn metadata_cannot_absorb_lines_of_the_signed_slice() {
+        let mut changed = signature();
+        changed.cluster = "[audit]\nsha256:00".to_string();
+        assert!(split(&joined("[service]\n", &changed)).is_err());
+        let mut changed = signature();
+        changed.node = "r1\nr2".to_string();
+        assert!(split(&joined("[service]\n", &changed)).is_err());
     }
 
     #[test]
