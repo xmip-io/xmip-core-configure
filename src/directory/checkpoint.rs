@@ -2,7 +2,7 @@
 //! A torn record denies grants. The checksum detects damage, not malicious writes.
 use std::fs::File;
 use std::io::{self, Read, Seek, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use codec::digest::sha256;
 
@@ -10,10 +10,22 @@ use super::Snapshot;
 
 const SIZE: usize = 112;
 
-pub(super) fn path(snapshot: &Path) -> PathBuf {
-    let mut name = snapshot.as_os_str().to_owned();
-    name.push(".state");
-    PathBuf::from(name)
+// Backup boundaries are an administrator decision. Reject a local sidecar
+// even when a directory alias hides the shared location.
+fn separate(snapshot: &Path, path: &Path) -> io::Result<()> {
+    if !snapshot.is_absolute()
+        || !path.is_absolute()
+        || !snapshot.symlink_metadata()?.is_file()
+        || path.file_name().is_none()
+    {
+        return Err(invalid());
+    }
+    let local = snapshot.parent().ok_or_else(invalid)?.canonicalize()?;
+    let protected = path.parent().ok_or_else(invalid)?.canonicalize()?;
+    if protected.starts_with(local) {
+        return Err(invalid());
+    }
+    Ok(())
 }
 
 pub(super) struct Checkpoint {
@@ -31,17 +43,18 @@ fn invalid() -> io::Error {
 impl Checkpoint {
     pub(super) fn initialize(
         snapshot: &Path,
+        path: &Path,
         id: &str,
         text: &str,
         issued: i64,
         now: i64,
     ) -> io::Result<()> {
-        let path = path(snapshot);
+        separate(snapshot, path)?;
         let file = File::options()
             .create_new(true)
             .read(true)
             .write(true)
-            .open(&path)?;
+            .open(path)?;
         file.lock()?;
         let mut state = Self {
             file,
@@ -51,11 +64,11 @@ impl Checkpoint {
             directory: sha256(id.as_bytes()),
         };
         state.save()?;
-        file::synced::directory(&path)
+        file::synced::directory(path)
     }
 
-    pub(super) fn lock(snapshot: &Path, id: &str) -> io::Result<Self> {
-        let path = path(snapshot);
+    pub(super) fn lock(snapshot: &Path, path: &Path, id: &str) -> io::Result<Self> {
+        separate(snapshot, path)?;
         if !path.symlink_metadata()?.is_file() {
             return Err(invalid());
         }

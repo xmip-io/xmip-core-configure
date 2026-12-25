@@ -10,19 +10,23 @@ use super::{Identity, Snapshot};
 pub static INSTALLED: LazyLock<Result<Option<Directory>, String>> = LazyLock::new(|| {
     let path = std::env::var_os("XMIP_DIRECTORY_SNAPSHOT");
     let id = std::env::var_os("XMIP_DIRECTORY_ID");
-    match (path, id) {
-        (None, None) => Ok(None),
-        (Some(path), Some(id)) if std::path::Path::new(&path).is_absolute() => {
+    let anchor = std::env::var_os("XMIP_DIRECTORY_CHECKPOINT").map(PathBuf::from);
+    match (path, id, anchor) {
+        (None, None, None) => Ok(None),
+        (Some(path), Some(id), Some(anchor))
+            if anchor.is_absolute() && std::path::Path::new(&path).is_absolute() =>
+        {
             let id = id.into_string().map_err(|_id| "invalid directory ID")?;
-            Directory::open(path.into(), id).map(Some)
+            Directory::open(path.into(), anchor, id).map(Some)
         }
-        _ => Err("expected absolute XMIP_DIRECTORY_SNAPSHOT and XMIP_DIRECTORY_ID".into()),
+        _ => Err("set directory ID, absolute snapshot and independent checkpoint paths".into()),
     }
 });
 
 /// Only directory administrators may write this file or replace its parent.
 pub struct Directory {
     path: PathBuf,
+    anchor: PathBuf,
     id: String,
     current: Mutex<Current>,
 }
@@ -69,7 +73,7 @@ impl Current {
 }
 
 impl Directory {
-    fn open(path: PathBuf, id: String) -> Result<Self, String> {
+    fn open(path: PathBuf, anchor: PathBuf, id: String) -> Result<Self, String> {
         let text =
             std::fs::read_to_string(&path).map_err(|_io| "cannot read directory snapshot")?;
         let snapshot = Snapshot::parse(&text, &id)?;
@@ -78,7 +82,12 @@ impl Directory {
             snapshot,
             clock: None,
         });
-        Ok(Self { path, id, current })
+        Ok(Self {
+            path,
+            anchor,
+            id,
+            current,
+        })
     }
 
     /// Check the exact file contents even for replacements of identical length
@@ -86,7 +95,7 @@ impl Directory {
     #[must_use]
     pub fn role(&self, identity: Identity<'_>, cluster: &str, wall: i64) -> Option<i32> {
         let mut current = self.current.lock().ok()?;
-        let mut state = Checkpoint::lock(&self.path, &self.id).ok()?;
+        let mut state = Checkpoint::lock(&self.path, &self.anchor, &self.id).ok()?;
         let now = current.time(wall, Instant::now());
         let text = std::fs::read_to_string(&self.path).ok()?;
         current.refresh(text, &self.id, wall)?;
@@ -119,11 +128,13 @@ groups = ["g"]
     #[test]
     fn rechecks_content_and_refuses_rollback_even_at_the_same_size() {
         let folder = file::temporary::Folder::new("membership");
+        let protected = file::temporary::Folder::new("authority");
+        let anchor = protected.join("anchor");
         let path = folder.join("directory.toml");
         let write = |text: &str| std::fs::write(&path, text).expect("write");
         write(FIRST);
-        Checkpoint::initialize(&path, "one", FIRST, 100, 100).expect("initialize");
-        let directory = Directory::open(path.clone(), "one".into()).expect("open");
+        Checkpoint::initialize(&path, &anchor, "one", FIRST, 100, 100).expect("initialize");
+        let directory = Directory::open(path.clone(), anchor, "one".into()).expect("open");
         let read = |now| directory.role(Identity::Account("alice"), "test", now);
         assert_eq!(read(150), Some(2));
         let next = FIRST
@@ -163,15 +174,17 @@ groups = ["g"]
     #[test]
     fn restart_does_not_restore_old_conflicting_or_expired_rights() {
         let folder = file::temporary::Folder::new("restart");
+        let protected = file::temporary::Folder::new("authority");
+        let anchor = protected.join("anchor");
         let path = folder.join("directory.toml");
         let read = |text: &str, now| {
             std::fs::write(&path, text).expect("write");
-            Directory::open(path.clone(), "one".into())
+            Directory::open(path.clone(), anchor.clone(), "one".into())
                 .expect("open")
                 .role(Identity::Account("alice"), "test", now)
         };
         assert_eq!(read(FIRST, 150), None);
-        Checkpoint::initialize(&path, "one", FIRST, 100, 100).expect("initialize");
+        Checkpoint::initialize(&path, &anchor, "one", FIRST, 100, 100).expect("initialize");
         let revoked = FIRST.replace("100", "101").replace("alice", "other");
         assert_eq!(read(FIRST, 150), Some(2));
         assert_eq!(read(&revoked, 151), None);
@@ -182,7 +195,7 @@ groups = ["g"]
         assert_eq!(read(&fresh, 152), None);
         assert_eq!(read(&fresh, 200), None);
         assert_eq!(read(&fresh, 154), None);
-        let state = super::super::checkpoint::path(&path);
+        let state = &anchor;
         std::fs::write(state, b"damaged").expect("damage");
         assert_eq!(read(&fresh.replace("200", "300"), 205), None);
     }

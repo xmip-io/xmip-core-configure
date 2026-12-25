@@ -29,12 +29,12 @@ fn regular(path: &Path) -> Result<(), String> {
 ///
 /// # Errors
 /// A missing, invalid or expired baseline, or an existing checkpoint.
-pub fn initialize(path: &Path, id: &str) -> Result<(), String> {
+pub fn initialize(path: &Path, anchor: &Path, id: &str) -> Result<(), String> {
     regular(path)?;
     let text = fs::read_to_string(path).map_err(|_io| "cannot read membership")?;
     let now = SystemClock.unix_seconds();
     let snapshot = checked(&text, id, now)?;
-    Checkpoint::initialize(path, id, &text, snapshot.issued, now)
+    Checkpoint::initialize(path, anchor, id, &text, snapshot.issued, now)
         .map_err(|_io| "cannot initialize membership checkpoint or already initialized".into())
 }
 
@@ -51,9 +51,10 @@ pub fn receipt(text: &str, id: &str) -> Result<String, String> {
 ///
 /// # Errors
 /// Refuse rollback, conflicts, failed synchronization or damaged local state.
-pub fn apply(path: &Path, id: &str, text: &str) -> Result<String, String> {
+pub fn apply(path: &Path, anchor: &Path, id: &str, text: &str) -> Result<String, String> {
     regular(path)?;
-    let mut state = Checkpoint::lock(path, id).map_err(|_io| "cannot lock membership state")?;
+    let mut state =
+        Checkpoint::lock(path, anchor, id).map_err(|_io| "cannot lock membership state")?;
     let now = SystemClock.unix_seconds();
     let snapshot = checked(text, id, now)?;
     let previous = fs::read_to_string(path).map_err(|_io| "cannot read existing membership")?;
@@ -139,6 +140,8 @@ members = []
     #[test]
     fn publication_retries_and_concurrent_writers_only_move_forward() {
         let folder = file::temporary::Folder::new("distribution");
+        let protected = file::temporary::Folder::new("authority");
+        let anchor = protected.join("anchor");
         let path = folder.join("membership.toml");
         fs::write(&path, FIRST).expect("baseline");
         #[cfg(unix)]
@@ -146,19 +149,19 @@ members = []
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).expect("private");
         }
-        initialize(&path, "one").expect("initialize");
-        assert!(initialize(&path, "one").is_err());
+        initialize(&path, &anchor, "one").expect("initialize");
+        assert!(initialize(&path, &anchor, "one").is_err());
         let next = FIRST.replace("issued = 1", "issued = 2");
         let last = FIRST.replace("issued = 1", "issued = 3");
         std::thread::scope(|scope| {
-            let _earlier = scope.spawn(|| apply(&path, "one", &next));
-            apply(&path, "one", &last).expect("newest");
+            let _earlier = scope.spawn(|| apply(&path, &anchor, "one", &next));
+            apply(&path, &anchor, "one", &last).expect("newest");
         });
-        assert_eq!(apply(&path, "one", &last), receipt(&last, "one"));
-        assert!(apply(&path, "one", &next).is_err());
-        assert!(apply(&path, "one", &format!("{last}\n")).is_err());
-        assert!(apply(&path, "one", &last.replace("one", "two")).is_err());
-        assert!(apply(&path, "one", &last.replace("4102444800", "100")).is_err());
+        assert_eq!(apply(&path, &anchor, "one", &last), receipt(&last, "one"));
+        assert!(apply(&path, &anchor, "one", &next).is_err());
+        assert!(apply(&path, &anchor, "one", &format!("{last}\n")).is_err());
+        assert!(apply(&path, &anchor, "one", &last.replace("one", "two")).is_err());
+        assert!(apply(&path, &anchor, "one", &last.replace("4102444800", "100")).is_err());
         assert_eq!(fs::read_to_string(&path).expect("unchanged"), last);
     }
 }

@@ -44,15 +44,18 @@ fn fresh_process() {
     }
 
     let folder = Folder::new("directory-restart");
+    let protected = Folder::new("authority");
+    let anchor = protected.join("anchor");
     let path = folder.join("members.toml");
     std::fs::write(&path, FIRST).expect("baseline");
-    distribution::initialize(&path, "offline").expect("initialize");
+    distribution::initialize(&path, &anchor, "offline").expect("initialize");
     let start = xcore::Clock::unix_seconds(&xcore::SystemClock);
     let check = |case: &str, text: &str| {
         std::fs::write(&path, text).expect("install");
         let output = Command::new(std::env::current_exe().expect("executable"))
             .args(["--exact", "fresh_process"])
             .env("XMIP_DIRECTORY_ID", "offline")
+            .env("XMIP_DIRECTORY_CHECKPOINT", &anchor)
             .env("XMIP_DIRECTORY_SNAPSHOT", &path)
             .env("XMIP_TEST_RESTART", case)
             .env("XMIP_TEST_EPOCH", start.to_string())
@@ -68,8 +71,19 @@ fn fresh_process() {
     let next = FIRST
         .replace("issued = 100", "issued = 101")
         .replace("Administrator", "Observer");
+    let legacy = path.with_file_name("members.toml.state");
+    std::fs::copy(&anchor, &legacy).expect("host backup");
     check("downgrade", &next);
-    check("replay", FIRST);
+    // Restore every host file including a valid legacy Administrator checkpoint.
+    check("restore", FIRST);
+    assert!(distribution::initialize(&path, &anchor, "offline").is_err());
+    check("downgrade", &next);
+    let offline = protected.join("unmounted");
+    std::fs::rename(&anchor, &offline).expect("disconnect checkpoint");
+    check("missing", &next);
+    assert!(!anchor.exists());
+    std::fs::rename(&offline, &anchor).expect("reconnect checkpoint");
+    check("downgrade", &next);
     check("conflict", &next.replace("Observer", "Administrator"));
     check("backwards", &next);
     check("expired", &next);
@@ -82,6 +96,8 @@ fn the_receiver_requires_a_complete_transfer_and_confirms_exact_retries() {
     use std::process::Stdio;
 
     let folder = Folder::new("directory-transfer");
+    let protected = Folder::new("authority");
+    let anchor = protected.join("anchor");
     let path = folder.join("members.toml");
     std::fs::write(&path, FIRST).expect("baseline");
     #[cfg(unix)]
@@ -94,6 +110,7 @@ fn the_receiver_requires_a_complete_transfer_and_confirms_exact_retries() {
         command
             .arg(verb)
             .env("XMIP_DIRECTORY_ID", "offline")
+            .env("XMIP_DIRECTORY_CHECKPOINT", &anchor)
             .env("XMIP_DIRECTORY_SNAPSHOT", &path);
         command
     };
@@ -122,4 +139,33 @@ fn the_receiver_requires_a_complete_transfer_and_confirms_exact_retries() {
         assert_eq!(result.stdout, format!("{digest}\n").as_bytes());
     }
     assert_eq!(std::fs::read_to_string(&path).expect("installed"), next);
+
+    std::fs::write(&path, FIRST).expect("restore old disk contents");
+    assert!(
+        !command("init")
+            .output()
+            .expect("reinitialize")
+            .status
+            .success()
+    );
+    assert!(distribution::apply(&path, &anchor, "offline", FIRST).is_err());
+    assert!(apply(&next).status.success());
+    assert_eq!(std::fs::read_to_string(&path).expect("recovered"), next);
+}
+
+#[test]
+fn no_fallback_to_a_restored_sidecar() {
+    let host = Folder::new("restored");
+    let protected = Folder::new("authority");
+    let path = host.join("members.toml");
+    let anchor = protected.join("anchor");
+    let legacy = host.join("members.toml.state");
+    std::fs::write(&path, FIRST).expect("baseline");
+    assert!(distribution::initialize(&path, &legacy, "offline").is_err());
+    assert!(distribution::initialize(&path, std::path::Path::new("relative"), "offline").is_err());
+    distribution::initialize(&path, &anchor, "offline").expect("initialize");
+    std::fs::rename(&anchor, &legacy).expect("simulate missing volume");
+    assert!(distribution::apply(&path, &anchor, "offline", FIRST).is_err());
+    assert!(distribution::apply(&path, &legacy, "offline", FIRST).is_err());
+    assert!(!anchor.exists());
 }

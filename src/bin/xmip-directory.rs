@@ -48,8 +48,12 @@ fn run() -> Result<(), String> {
     }
     let path =
         PathBuf::from(env::var_os("XMIP_DIRECTORY_SNAPSHOT").ok_or("set XMIP_DIRECTORY_SNAPSHOT")?);
+    let anchor = PathBuf::from(
+        env::var_os("XMIP_DIRECTORY_CHECKPOINT")
+            .ok_or("set XMIP_DIRECTORY_CHECKPOINT outside the host restore set")?,
+    );
     match args.as_slice() {
-        [verb] if verb == "init" => initialize(&path, &id),
+        [verb] if verb == "init" => initialize(&path, &anchor, &id),
         [verb] if verb == "apply" => {
             let mut text = String::new();
             io::stdin()
@@ -59,7 +63,7 @@ fn run() -> Result<(), String> {
             if digest != receipt(body, &id)? {
                 return Err("transfer digest mismatch".into());
             }
-            writeln!(io::stdout(), "{}", apply(&path, &id, body)?)
+            writeln!(io::stdout(), "{}", apply(&path, &anchor, &id, body)?)
                 .map_err(|_io| "cannot confirm installation")?;
             Ok(())
         }
