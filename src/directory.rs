@@ -1,7 +1,6 @@
 //! Administrator-provisioned offline directory. Never read policy from a design or request.
 
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
 
 use serde::Deserialize;
 
@@ -54,7 +53,7 @@ struct Rights {
     clusters: BTreeMap<String, Level>,
 }
 
-/// Immutable for one process lifetime. Restart after administrative replacement.
+/// One parsed version of the provisioned directory.
 pub struct Snapshot {
     issued: i64,
     expires: i64,
@@ -163,20 +162,8 @@ pub enum Identity<'a> {
     Certificate(&'a str),
 }
 
-/// The service manager sets these values outside the publisher's editable design.
-pub static INSTALLED: LazyLock<Result<Option<Snapshot>, String>> = LazyLock::new(|| {
-    let path = std::env::var_os("XMIP_DIRECTORY_SNAPSHOT");
-    let id = std::env::var_os("XMIP_DIRECTORY_ID");
-    match (path, id) {
-        (None, None) => Ok(None),
-        (Some(path), Some(id)) if std::path::Path::new(&path).is_absolute() => {
-            let text =
-                std::fs::read_to_string(path).map_err(|_io| "cannot read directory snapshot")?;
-            Snapshot::parse(&text, id.to_str().ok_or("invalid directory ID")?).map(Some)
-        }
-        _ => Err("expected absolute XMIP_DIRECTORY_SNAPSHOT and XMIP_DIRECTORY_ID".into()),
-    }
-});
+mod installed;
+pub use installed::INSTALLED;
 
 #[cfg(test)]
 mod tests {

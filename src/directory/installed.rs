@@ -1,0 +1,158 @@
+//! Check the provisioned file on demand. No poll interval or stale-grant fallback.
+use std::path::PathBuf;
+use std::sync::{LazyLock, Mutex};
+use std::time::Instant;
+
+use super::{Identity, Snapshot};
+
+/// Trusted service settings are fixed at launch. Membership may change in place.
+pub static INSTALLED: LazyLock<Result<Option<Directory>, String>> = LazyLock::new(|| {
+    let path = std::env::var_os("XMIP_DIRECTORY_SNAPSHOT");
+    let id = std::env::var_os("XMIP_DIRECTORY_ID");
+    match (path, id) {
+        (None, None) => Ok(None),
+        (Some(path), Some(id)) if std::path::Path::new(&path).is_absolute() => {
+            let id = id.into_string().map_err(|_id| "invalid directory ID")?;
+            Directory::open(path.into(), id).map(Some)
+        }
+        _ => Err("expected absolute XMIP_DIRECTORY_SNAPSHOT and XMIP_DIRECTORY_ID".into()),
+    }
+});
+
+/// Only directory administrators may write this file or replace its parent.
+pub struct Directory {
+    path: PathBuf,
+    id: String,
+    current: Mutex<Current>,
+}
+
+impl std::fmt::Debug for Directory {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Directory").finish_non_exhaustive()
+    }
+}
+
+struct Current {
+    text: String,
+    snapshot: Snapshot,
+    clock: Option<(i64, Instant)>,
+}
+
+impl Current {
+    // A wall-clock correction must not extend or revive a grant. Keep the
+    // original monotonic origin even across many reads within one second.
+    fn time(&mut self, wall: i64, tick: Instant) -> i64 {
+        if let Some((base, origin)) = self.clock {
+            let elapsed = tick.saturating_duration_since(origin).as_secs();
+            let floor = base.saturating_add(i64::try_from(elapsed).unwrap_or(i64::MAX));
+            if wall <= floor {
+                return floor;
+            }
+        }
+        self.clock = Some((wall, tick));
+        wall
+    }
+
+    fn refresh(&mut self, text: String, id: &str) -> Option<()> {
+        if self.text == text {
+            return Some(());
+        }
+        let next = Snapshot::parse(&text, id).ok()?;
+        if next.issued <= self.snapshot.issued {
+            return None;
+        }
+        self.text = text;
+        self.snapshot = next;
+        Some(())
+    }
+}
+
+impl Directory {
+    fn open(path: PathBuf, id: String) -> Result<Self, String> {
+        let text =
+            std::fs::read_to_string(&path).map_err(|_io| "cannot read directory snapshot")?;
+        let snapshot = Snapshot::parse(&text, &id)?;
+        let current = Mutex::new(Current {
+            text,
+            snapshot,
+            clock: None,
+        });
+        Ok(Self { path, id, current })
+    }
+
+    /// Check the exact file contents even for replacements of identical length
+    /// and timestamp. Serialize reads so a slower reader cannot revert a change.
+    #[must_use]
+    pub fn role(&self, identity: Identity<'_>, cluster: &str, wall: i64) -> Option<i32> {
+        let mut current = self.current.lock().ok()?;
+        let now = current.time(wall, Instant::now());
+        let text = std::fs::read_to_string(&self.path).ok()?;
+        current.refresh(text, &self.id)?;
+        if wall < current.snapshot.issued {
+            return None;
+        }
+        current.snapshot.role(identity, cluster, now)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    const FIRST: &str = r#"
+directory_id = "one"
+issued = 100
+expires = 200
+[[bindings]]
+group_id = "g"
+scope = "Directory"
+role = "Developer"
+[[members]]
+account = "alice"
+groups = ["g"]
+"#;
+
+    #[test]
+    fn rechecks_content_and_refuses_rollback_even_at_the_same_size() {
+        let folder = file::temporary::Folder::new("membership");
+        let path = folder.join("directory.toml");
+        let write = |text: &str| std::fs::write(&path, text).expect("write");
+        write(FIRST);
+        let directory = Directory::open(path.clone(), "one".into()).expect("open");
+        let read = |now| directory.role(Identity::Account("alice"), "test", now);
+        assert_eq!(read(150), Some(2));
+        let next = FIRST
+            .replace("100", "101")
+            .replace("Developer", "Observer")
+            .replace("role =", "role  =");
+        assert_eq!(FIRST.len(), next.len());
+        write(&next);
+        assert_eq!(read(150), Some(0));
+        write(FIRST);
+        assert_eq!(read(150), None);
+        write(&FIRST.replace("one", "two").replace("100", "102"));
+        assert_eq!(read(150), None);
+        write("bad");
+        assert_eq!(read(150), None);
+        std::fs::remove_file(&path).expect("remove test file");
+        assert_eq!(read(150), None);
+        write(&FIRST.replace("100", "103"));
+        assert_eq!(read(150), Some(2));
+        assert_eq!(read(200), None);
+        assert_eq!(read(151), None);
+    }
+
+    #[test]
+    fn clock_rollback_cannot_freeze_the_validity_window() {
+        let mut current = Current {
+            snapshot: Snapshot::parse(FIRST, "one").expect("parse"),
+            text: FIRST.into(),
+            clock: None,
+        };
+        let start = Instant::now();
+        assert_eq!(current.time(199, start), 199);
+        assert_eq!(current.time(101, start + Duration::from_millis(700)), 199);
+        assert_eq!(current.time(102, start + Duration::from_secs(1)), 200);
+    }
+}
