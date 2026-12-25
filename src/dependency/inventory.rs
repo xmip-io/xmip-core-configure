@@ -254,6 +254,9 @@ impl Integration {
         for location in &design.receive_locations {
             let nodes = placed(&location.name, Placed::Receive);
             self.add("Receive Locations", &location.name, &nodes);
+            if let Some(name) = design.source_party(location) {
+                self.add("Parties", name, &nodes);
+            }
             self.attach(location.contract.as_deref(), location.attached(), &nodes);
         }
         for port in &design.send_ports {
@@ -287,6 +290,9 @@ impl Integration {
             };
             let nodes = Nodes::from([running.placement.node.clone()]);
             self.attach(bound.contract.as_deref(), bound.attached(), &nodes);
+            if let Some(name) = &bound.from_party {
+                self.add("Parties", name, &nodes);
+            }
             if let Some(name) = &bound.party {
                 self.party(
                     parties,

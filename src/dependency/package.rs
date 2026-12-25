@@ -236,6 +236,9 @@ pub fn import(target: &str, text: &str) -> Result<String, String> {
     let mut modules = Names::new();
     for (design, section) in designs.iter().zip(package.xmip_applications) {
         references(design, &mut modules, &mut sets);
+        for location in &design.receive_locations {
+            profile::require_source(&parties, design.source_party(location))?;
+        }
         let ports = design
             .send_ports
             .iter()

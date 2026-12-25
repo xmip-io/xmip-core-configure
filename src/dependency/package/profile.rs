@@ -154,6 +154,19 @@ pub fn import_with_bindings(target: &str, text: &str, profile: &str) -> Result<S
     Ok(candidate)
 }
 
+/// A label requires a declared name, without imposing a credential direction.
+pub(super) fn require_source(
+    parties: &[crate::PartyConfiguration],
+    name: Option<&str>,
+) -> Result<(), String> {
+    if let Some(name) = name
+        && !parties.iter().any(|party| party.name == name)
+    {
+        return Err(format!("Target needs the declared source Party '{name}'"));
+    }
+    Ok(())
+}
+
 pub(super) fn require_party(
     parties: &[crate::PartyConfiguration],
     name: &str,
@@ -176,6 +189,7 @@ fn check_parties(
     parties: &[crate::PartyConfiguration],
 ) -> Result<(), String> {
     for entry in &binding.receive_locations {
+        require_source(parties, entry.location.from_party.as_deref())?;
         for name in &entry.location.accept.party {
             require_party(parties, name, xcore::Purpose::Receive)?;
         }

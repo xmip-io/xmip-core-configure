@@ -197,3 +197,21 @@ limit = 13
     let unsafe_binding = profile.replace("limit =", "password =");
     assert!(import_with_variables(site, &package, &unsafe_binding, values).is_err());
 }
+
+#[test]
+fn a_source_label_travels_without_credentials_and_requires_a_target_party() {
+    let source = r#"
+[[xmip_applications]]
+name = "Billing"
+[[xmip_applications.receive_ports]]
+name = "Orders"
+from_party = "Supplier"
+[[xmip_applications.receive_locations]]
+name = "Drop"
+receive_port = "Orders"
+"#;
+    let package = export(source, "Billing").expect("export");
+    assert!(package.contains("from_party"));
+    let refusal = import("", &package).expect_err("missing source");
+    assert!(refusal.contains("Supplier"), "{refusal}");
+}

@@ -226,15 +226,7 @@ pub fn bind(
 ) -> Result<Bound, Vec<String>> {
     let mut problems = binding_problems(document);
     problems.extend(crate::party::problems(&document.parties));
-    let bound_receives = document.applications.iter().flat_map(|binding| {
-        binding
-            .receive_locations
-            .iter()
-            .map(|bound| &bound.location)
-    });
-    for location in document.receive_locations.iter().chain(bound_receives) {
-        problems.extend(crate::party::accepted_problems(&document.parties, location));
-    }
+    crate::source_party::check_locations(document, &mut problems);
     let node = &document.service.node_name;
     let mut bound = Bound::default();
 
@@ -251,7 +243,7 @@ pub fn bind(
             problems.push(format!("Xmip Application '{name}': {problem}"));
         }
 
-        let receive = bound_location::taken(
+        let mut receive = bound_location::taken(
             &binding.receive_locations,
             &application.receive_locations,
             |design| design.name.as_str(),
@@ -303,6 +295,13 @@ pub fn bind(
                      declare"
                 ));
             }
+        }
+        for (location, design) in receive.locations.iter_mut().zip(&receive.designs) {
+            location.bind_source(
+                application.source_party(design),
+                &document.parties,
+                &mut problems,
+            );
         }
         bound.receive_locations.extend(receive.locations);
         bound.send_locations.extend(send.locations);

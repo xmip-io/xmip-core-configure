@@ -68,6 +68,9 @@ pub use large::{receives_large, takes_large};
 #[serde(deny_unknown_fields)]
 pub struct DesignedReceivePort {
     pub name: String,
+    /// Display only. Never selects a credential or restricts admission.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_party: Option<String>,
     /// The Contract at this level, independent of the other receive level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contract: Option<String>,
@@ -134,7 +137,8 @@ pub const ALLOW_LARGE_MESSAGE: &str = "allow_large_message";
 /// editor's hover and a designer show beside the key (`xmip-core-operate`'s
 /// `design::keys`), as [`crate::ConfiguredLocation::MEANINGS`] says a
 /// Location's.
-pub const MEANINGS: [(&str, &str); 2] = [
+pub const MEANINGS: [(&str, &str); 3] = [
+    crate::source_party::MEANING,
     (
         ALLOW_LARGE_MESSAGE,
         "Whether it takes large Messages, those over the node's ceiling ([tuning] \
@@ -193,6 +197,9 @@ pub enum OnFailure {
 #[serde(deny_unknown_fields)]
 pub struct DesignedReceiveLocation {
     pub name: String,
+    /// Display only. Never selects a credential or restricts admission.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_party: Option<String>,
     /// The Contract at this level, independent of the other receive level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contract: Option<String>,

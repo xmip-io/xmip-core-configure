@@ -55,6 +55,7 @@ pub mod section;
 pub mod service;
 pub mod settings;
 pub mod signed;
+mod source_party;
 pub mod standard;
 pub mod start;
 pub mod step;
@@ -277,6 +278,9 @@ pub struct ConfiguredLocation {
     /// Reusable endpoint on party (outgoing) or accept.party (incoming).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection: Option<String>,
+    /// Display only. Never selects a credential or restricts admission.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_party: Option<String>,
     /// The environment's external machine and the Parties it serves, for observation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_peer: Option<ExternalPeer>,
@@ -314,7 +318,8 @@ pub struct ConfiguredLocation {
 impl ConfiguredLocation {
     /// What a Location's keys mean, in the words an editor's hover and a
     /// designer show beside the key (`xmip-core-operate`'s `design::keys`).
-    pub const MEANINGS: [(&'static str, &'static str); 4] = [
+    pub const MEANINGS: [(&'static str, &'static str); 5] = [
+        source_party::MEANING,
         (
             "connection",
             "The named connection on party (outgoing) or accept.party (incoming). \
