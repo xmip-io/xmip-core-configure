@@ -10,7 +10,7 @@ pub fn preprocess(design: &str, site: &str) -> Result<String, String> {
     let values = variables::site_values(site)?;
     let mut document = design
         .parse::<DocumentMut>()
-        .map_err(|_| "Expected a TOML cluster design".to_owned())?;
+        .map_err(|_error| "Expected a TOML cluster design".to_owned())?;
     walk(document.as_table_mut(), &values, &mut Vec::new())?;
     Ok(document.to_string())
 }
@@ -57,7 +57,7 @@ fn replace(value: &mut Value, values: &toml::Table, path: &mut Vec<String>) -> R
             let mut next = supplied
                 .to_string()
                 .parse::<Value>()
-                .map_err(|_| "Cannot represent the site value in TOML".to_owned())?;
+                .map_err(|_error| "Cannot represent the site value in TOML".to_owned())?;
             *next.decor_mut() = value.decor().clone();
             *value = next;
         }

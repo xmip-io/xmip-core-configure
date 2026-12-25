@@ -202,7 +202,7 @@ pub(super) fn check_site(source: &str, names: &Names) -> Result<(), String> {
 pub(super) fn validate_shape(text: &str) -> Result<(), String> {
     toml::from_str::<Profile>(text)
         .map(|_| ())
-        .map_err(|_| "Binding value does not match the target field type".to_owned())
+        .map_err(|_error| "Binding value does not match the target field type".to_owned())
 }
 
 pub(super) fn check_field(name: &str, value: &toml::Value) -> Result<(), String> {

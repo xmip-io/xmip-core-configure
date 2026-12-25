@@ -25,7 +25,7 @@ pub fn import_with_variables(
 ) -> Result<String, String> {
     let values = site_values(site)?;
     let mut profile: Value =
-        toml::from_str(bindings).map_err(|_| "Invalid binding profile TOML".to_owned())?;
+        toml::from_str(bindings).map_err(|_error| "Invalid binding profile TOML".to_owned())?;
     let applications = profile
         .get_mut("applications")
         .and_then(Value::as_array_mut)
@@ -79,7 +79,7 @@ fn resolve(value: &mut Value, variables: &Table) -> Result<(), String> {
 pub(super) fn site_values(site: &str) -> Result<Table, String> {
     toml::from_str::<SiteValues>(site)
         .map(|site| site.variables)
-        .map_err(|_| "Expected a TOML [variables] table in the site file".to_owned())
+        .map_err(|_error| "Expected a TOML [variables] table in the site file".to_owned())
 }
 
 pub(super) fn scalar<'a>(variables: &'a Table, name: &str) -> Result<&'a Value, String> {

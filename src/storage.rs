@@ -216,12 +216,8 @@ mod tests {
     fn a_witness_is_separate_from_the_storage_pair() {
         let pair = r#"nodes = ["first:1", "second:2"]"#;
         let witness = r#"witness = { address = "third:3", set = 7 }"#;
-        assert!(
-            read(r#"nodes = ["first:1"]"#)
-                .expect("reads")
-                .problems()
-                .is_empty()
-        );
+        let single = read(r#"nodes = ["first:1"]"#).expect("reads");
+        assert_eq!(single.problems(), [] as [String; 0]);
         let text = format!("{pair}\n{witness}");
         let storage = read(&text).expect("reads");
         assert_eq!(storage.problems(), [] as [String; 0]);
