@@ -165,6 +165,7 @@ pub enum Identity<'a> {
 mod checkpoint;
 pub mod distribution;
 mod installed;
+pub mod publication;
 pub use installed::INSTALLED;
 
 #[cfg(test)]
