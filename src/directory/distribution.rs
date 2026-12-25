@@ -47,6 +47,23 @@ pub fn receipt(text: &str, id: &str) -> Result<String, String> {
     Ok(hex::encode(&sha256(text.as_bytes())))
 }
 
+/// Recheck the installed bytes against the independent checkpoint under lock.
+/// Never initialize or replace either file during recovery.
+///
+/// # Errors
+/// Missing, expired, corrupt, conflicting or rolled-back membership.
+pub fn verify(path: &Path, anchor: &Path, id: &str) -> Result<String, String> {
+    regular(path)?;
+    let mut state =
+        Checkpoint::lock(path, anchor, id).map_err(|_io| "cannot lock membership state")?;
+    let text = fs::read_to_string(path).map_err(|_io| "cannot read membership")?;
+    let snapshot = Snapshot::parse(&text, id)?;
+    state
+        .accept(&snapshot, &text, SystemClock.unix_seconds())
+        .map_err(|_io| "membership is stale or outside its validity interval")?;
+    Ok(hex::encode(&sha256(text.as_bytes())))
+}
+
 /// Validate and install a complete snapshot while readers and other publishers wait.
 ///
 /// # Errors

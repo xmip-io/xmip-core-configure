@@ -169,3 +169,59 @@ fn no_fallback_to_a_restored_sidecar() {
     assert!(distribution::apply(&path, &legacy, "offline", FIRST).is_err());
     assert!(!anchor.exists());
 }
+
+#[test]
+fn receiver_uses_host_settings_and_refuses_a_restored_grant() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let host = Folder::new("directory-host");
+    let volume = Folder::new("directory-volume");
+    let snapshot = host.join("members.toml");
+    let checkpoint = volume.join("check");
+    let settings = host.join("receiver.toml");
+    let config = format!(
+        "directory_id = 'offline'\nsnapshot = '{}'\ncheckpoint = '{}'\n",
+        snapshot.display(),
+        checkpoint.display()
+    );
+    std::fs::write(&settings, &config).expect("settings");
+    std::fs::write(&snapshot, FIRST).expect("baseline");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&snapshot, std::fs::Permissions::from_mode(0o600)).expect("mode");
+    }
+    let run = |verb: &str| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_xmip-directory"));
+        cmd.arg(verb)
+            .arg(&settings)
+            .env("XMIP_DIRECTORY_ID", "wrong")
+            .env("SSH_ORIGINAL_COMMAND", "bootstrap another.toml");
+        cmd
+    };
+    let ok = |verb| run(verb).output().expect("run").status.success();
+    assert!(!ok("verify"));
+    assert!(!checkpoint.exists());
+    assert!(ok("bootstrap"));
+    assert!(!ok("bootstrap"));
+    assert!(ok("verify"));
+    let next = FIRST
+        .replace("100", "101")
+        .replace("Administrator", "Observer");
+    let digest = distribution::receipt(&next, "offline").expect("digest");
+    let mut child = run("receive")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("receiver");
+    write!(child.stdin.take().expect("pipe"), "{digest}\n{next}").expect("transfer");
+    let reply = child.wait_with_output().expect("reply");
+    assert!(reply.status.success());
+    assert_eq!(reply.stdout, format!("{digest}\n").as_bytes());
+    assert!(ok("verify"));
+    std::fs::write(&snapshot, FIRST).expect("restore");
+    assert!(!ok("verify"));
+    std::fs::write(&settings, config + "unexpected = true\n").expect("typo");
+    assert!(!ok("verify"));
+}
