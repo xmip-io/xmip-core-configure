@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
 use std::time::Instant;
 
+use super::checkpoint::Checkpoint;
 use super::{Identity, Snapshot};
 
 /// Trusted service settings are fixed at launch. Membership may change in place.
@@ -53,12 +54,12 @@ impl Current {
         wall
     }
 
-    fn refresh(&mut self, text: String, id: &str) -> Option<()> {
+    fn refresh(&mut self, text: String, id: &str, wall: i64) -> Option<()> {
         if self.text == text {
             return Some(());
         }
         let next = Snapshot::parse(&text, id).ok()?;
-        if next.issued <= self.snapshot.issued {
+        if next.issued <= self.snapshot.issued || next.issued > wall {
             return None;
         }
         self.text = text;
@@ -85,12 +86,14 @@ impl Directory {
     #[must_use]
     pub fn role(&self, identity: Identity<'_>, cluster: &str, wall: i64) -> Option<i32> {
         let mut current = self.current.lock().ok()?;
+        let mut state = Checkpoint::lock(&self.path, &self.id).ok()?;
         let now = current.time(wall, Instant::now());
         let text = std::fs::read_to_string(&self.path).ok()?;
-        current.refresh(text, &self.id)?;
+        current.refresh(text, &self.id, wall)?;
         if wall < current.snapshot.issued {
             return None;
         }
+        state.accept(&current.snapshot, &current.text, now).ok()?;
         current.snapshot.role(identity, cluster, now)
     }
 }
@@ -119,6 +122,7 @@ groups = ["g"]
         let path = folder.join("directory.toml");
         let write = |text: &str| std::fs::write(&path, text).expect("write");
         write(FIRST);
+        Checkpoint::initialize(&path, "one", FIRST, 100, 100).expect("initialize");
         let directory = Directory::open(path.clone(), "one".into()).expect("open");
         let read = |now| directory.role(Identity::Account("alice"), "test", now);
         assert_eq!(read(150), Some(2));
@@ -154,5 +158,32 @@ groups = ["g"]
         assert_eq!(current.time(199, start), 199);
         assert_eq!(current.time(101, start + Duration::from_millis(700)), 199);
         assert_eq!(current.time(102, start + Duration::from_secs(1)), 200);
+    }
+
+    #[test]
+    fn restart_does_not_restore_old_conflicting_or_expired_rights() {
+        let folder = file::temporary::Folder::new("restart");
+        let path = folder.join("directory.toml");
+        let read = |text: &str, now| {
+            std::fs::write(&path, text).expect("write");
+            Directory::open(path.clone(), "one".into())
+                .expect("open")
+                .role(Identity::Account("alice"), "test", now)
+        };
+        assert_eq!(read(FIRST, 150), None);
+        Checkpoint::initialize(&path, "one", FIRST, 100, 100).expect("initialize");
+        let revoked = FIRST.replace("100", "101").replace("alice", "other");
+        assert_eq!(read(FIRST, 150), Some(2));
+        assert_eq!(read(&revoked, 151), None);
+        assert_eq!(read(FIRST, 152), None);
+        assert_eq!(read(&FIRST.replace("100", "101"), 152), None);
+        let fresh = FIRST.replace("100", "102");
+        assert_eq!(read(&fresh, 153), Some(2));
+        assert_eq!(read(&fresh, 152), None);
+        assert_eq!(read(&fresh, 200), None);
+        assert_eq!(read(&fresh, 154), None);
+        let state = super::super::checkpoint::path(&path);
+        std::fs::write(state, b"damaged").expect("damage");
+        assert_eq!(read(&fresh.replace("200", "300"), 205), None);
     }
 }

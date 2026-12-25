@@ -162,6 +162,8 @@ pub enum Identity<'a> {
     Certificate(&'a str),
 }
 
+mod checkpoint;
+pub mod distribution;
 mod installed;
 pub use installed::INSTALLED;
 
