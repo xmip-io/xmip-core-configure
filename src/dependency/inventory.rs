@@ -203,9 +203,16 @@ impl Integration {
         name: &str,
         nodes: &Nodes,
         purpose: xcore::Purpose,
+        connection: Option<&str>,
     ) {
         self.add("Parties", name, nodes);
         if let Some(party) = parties.iter().find(|party| party.name == name) {
+            if let Some(selected) = connection {
+                if let Some(entry) = party.connections.iter().find(|item| item.name == selected) {
+                    self.add("Secrets", &entry.secret, nodes);
+                }
+                return;
+            }
             for identity in party.configured_for(purpose) {
                 if let Some(secret) = &identity.secret {
                     self.add("Secrets", secret, nodes);
@@ -257,7 +264,7 @@ impl Integration {
             }
             self.attach(None, port.attached(), &nodes);
             if let Some(name) = &port.party {
-                self.party(parties, name, &nodes, xcore::Purpose::Send);
+                self.party(parties, name, &nodes, xcore::Purpose::Send, None);
             }
         }
         for group in &design.send_port_groups {
@@ -268,7 +275,7 @@ impl Integration {
                     .iter()
                     .flat_map(|port| placed(port, Placed::Send))
                     .collect();
-                self.party(parties, name, &nodes, xcore::Purpose::Send);
+                self.party(parties, name, &nodes, xcore::Purpose::Send, None);
             }
         }
         for running in &runs.running {
@@ -280,13 +287,23 @@ impl Integration {
             };
             let nodes = Nodes::from([running.placement.node.clone()]);
             self.attach(bound.contract.as_deref(), bound.attached(), &nodes);
-            for name in bound.party.iter().chain(&bound.accept.party) {
-                let purpose = match running.placement.placed {
-                    Placed::Receive => xcore::Purpose::Receive,
-                    Placed::Send => xcore::Purpose::Send,
-                    Placed::Process => xcore::Purpose::Both,
-                };
-                self.party(parties, name, &nodes, purpose);
+            if let Some(name) = &bound.party {
+                self.party(
+                    parties,
+                    name,
+                    &nodes,
+                    xcore::Purpose::Send,
+                    bound.connection.as_deref(),
+                );
+            }
+            for name in &bound.accept.party {
+                self.party(
+                    parties,
+                    name,
+                    &nodes,
+                    xcore::Purpose::Receive,
+                    bound.connection.as_deref(),
+                );
             }
             if let Some(secret) = &bound.secret {
                 self.add("Secrets", secret, &nodes);

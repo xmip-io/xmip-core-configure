@@ -70,8 +70,8 @@ pub const LOCATION_PARTY: &str = "The Party whose send identities this Send Loca
      holds for send under a mechanism the Location's technology presents, its secret read \
      as each connection is made. A Send Location names its own secret or a Party, never \
      both; naming neither, it presents what its Send Port names, then its Send Port Group, \
-     then Xmip's own certificate (ADR-0019 clause 3). A Receive Location names none: the \
-     Parties it takes are its accept.party.";
+     then Xmip's own certificate (ADR-0019 clause 3). A polling Receive Location may name \
+     a Party for its outgoing connection. Incoming callers are checked against accept.party.";
 
 /// What a Send Port's or Send Port Group's `party` means.
 pub const PORT_PARTY: &str = "The Party it delivers to, by its name in [[parties]], which \
@@ -303,7 +303,7 @@ fn agreed(what: &str, location: &str, named: &[Level<'_>]) -> Option<Named> {
 
 /// What is wrong with what `document`'s Locations, and the Send Ports and
 /// Groups `bound` holds, name to present, one sentence each: a Receive
-/// Location naming a Party, a Send Location that cannot say whose it
+/// Location with ambiguous credentials, a Send Location that cannot say whose it
 /// presents ([`presents`]), and a Party named that `[[parties]]` does not
 /// declare or that holds no `send` identity.
 #[must_use]
@@ -317,11 +317,18 @@ pub fn problems(document: &XmipConfigurationDocument, bound: &Bound) -> Vec<Stri
     });
     for location in document.receive_locations.iter().chain(bound_receives) {
         if let Some(party) = &location.party {
-            problems.push(format!(
-                "the Receive Location '{}' names the Party '{party}' to present; a Receive \
-                 Location names the Parties it takes in accept.party",
-                location.name
-            ));
+            if location.secret.is_some() {
+                problems.push(format!(
+                    "the Receive Location '{}' names both a secret and a Party",
+                    location.name
+                ));
+            }
+            if let Some(why) = sending(&document.parties, party) {
+                problems.push(format!(
+                    "the Receive Location '{}' names the Party '{party}' to present, {why}",
+                    location.name
+                ));
+            }
         }
     }
     let parties = &document.parties;

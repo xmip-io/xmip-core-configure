@@ -150,6 +150,13 @@ impl Reading<'_> {
             return Err(Why::Placed);
         };
         if placed == Placed::Receive {
+            if let Some(name) = &location.party {
+                let mut contexts = self.party(name, location)?;
+                if !location.accept.mechanism.is_empty() {
+                    contexts.extend(self.accepting(location)?);
+                }
+                return Ok(contexts);
+            }
             return self.accepting(location);
         }
         let application = self
@@ -164,7 +171,7 @@ impl Reading<'_> {
             Holder::Xmip => Ok(vec![
                 IdentityContext::new(&self.named(OWN_MECHANISM)?).with("certificate", OWN),
             ]),
-            Holder::Party(party) => self.party(&party),
+            Holder::Party(party) => self.party(&party, location),
             Holder::Own(secret) => Err(Why::Own(secret)),
         }
     }
@@ -189,15 +196,26 @@ impl Reading<'_> {
     }
 
     /// The contexts the Party `party`'s `send` identities operate under.
-    fn party(&self, party: &str) -> Result<Vec<IdentityContext>, Why> {
+    fn party(
+        &self,
+        party: &str,
+        location: &ConfiguredLocation,
+    ) -> Result<Vec<IdentityContext>, Why> {
         if let Some(why) = crate::presenting::sending(self.parties, party) {
             return Err(Why::Party {
                 party: party.to_string(),
                 why,
             });
         }
-        let declared = self.parties.iter().filter(|one| one.name == party);
-        let sending = declared.flat_map(|one| one.configured_for(Purpose::Send));
+        let declared = self
+            .parties
+            .iter()
+            .find(|one| one.name == party)
+            .ok_or(Why::Placed)?;
+        let selected = crate::connection::outgoing(declared, location).map_err(Why::Holder)?;
+        let sending = declared
+            .configured_for(Purpose::Send)
+            .filter(|identity| selected.is_none_or(|one| one == *identity));
         sending
             .map(|identity| {
                 let context = IdentityContext::new(&self.named(&identity.mechanism)?)

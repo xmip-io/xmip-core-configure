@@ -52,6 +52,9 @@ pub struct PartyConfiguration {
     pub name: String,
     /// The identities the Party is recognized by or presented as.
     pub identities: Vec<PartyIdentity>,
+    /// Endpoints whose credentials are confined to the declared addresses.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub connections: Vec<crate::connection::Connection>,
     /// The identifier the gates know it by, a `UUIDv7` written once with the
     /// Party: what a verified identity resolves to, what `xmip.party`
     /// holds for a filter and what the audit records. Absent, the Party is
@@ -80,6 +83,7 @@ impl PartyConfiguration {
             id: Some(mint()),
             name: name.into(),
             identities,
+            connections: Vec::new(),
         }
     }
 }
@@ -465,6 +469,7 @@ mod tests {
             id: None,
             name: String::new(),
             identities: Vec::new(),
+            connections: Vec::new(),
         });
         let said = problems(&read).join("\n");
         assert!(said.contains("declared twice"), "{said}");

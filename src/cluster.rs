@@ -286,6 +286,13 @@ fn sliced(cluster: &str, node: &str) -> Result<String, String> {
     observed::insert(&mut table);
     bound_sections(&mut table);
     crate::observers::listed(&mut table, "observers", &gathering)?;
+    if let Some(operate) = table.get_mut("operate").and_then(Value::as_table_mut) {
+        operate.remove("monitoring");
+        if !gathering.is_empty() {
+            let peers = gathering.into_iter().map(Value::String).collect();
+            operate.insert("monitoring".into(), Value::Array(peers));
+        }
+    }
     match table
         .entry("service")
         .or_insert_with(|| Value::Table(Table::new()))

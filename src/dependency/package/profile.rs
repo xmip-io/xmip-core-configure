@@ -224,23 +224,7 @@ pub(super) fn check_field(name: &str, value: &toml::Value) -> Result<(), String>
     if key == "address"
         && let Some(address) = value.as_str()
     {
-        let host = address.split_once("://").map_or(address, |(_, rest)| rest);
-        if host
-            .split('/')
-            .next()
-            .is_some_and(|host| host.contains('@'))
-            || address
-                .to_ascii_lowercase()
-                .split(['?', '&', ';'])
-                .any(|part| {
-                    matches!(
-                        part.split('=').next(),
-                        Some("token" | "password" | "sig" | "key")
-                    )
-                })
-        {
-            return Err("Review the address for embedded credentials".into());
-        }
+        crate::connection::check_address(address)?;
     }
     Ok(())
 }

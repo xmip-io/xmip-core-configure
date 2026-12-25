@@ -29,9 +29,11 @@
 pub mod application;
 pub mod binding;
 pub mod cluster;
+pub mod connection;
 pub mod correlation;
 pub mod database;
 pub mod dependency;
+pub mod directory;
 pub mod document;
 pub mod entry;
 pub mod execution;
@@ -270,7 +272,11 @@ pub struct ConfiguredLocation {
     pub name: String,
     #[serde(default = "starts")]
     pub start: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub address: String,
+    /// Reusable endpoint on party (outgoing) or accept.party (incoming).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<String>,
     /// The environment's external machine and the Parties it serves, for observation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_peer: Option<ExternalPeer>,
@@ -308,7 +314,12 @@ pub struct ConfiguredLocation {
 impl ConfiguredLocation {
     /// What a Location's keys mean, in the words an editor's hover and a
     /// designer show beside the key (`xmip-core-operate`'s `design::keys`).
-    pub const MEANINGS: [(&'static str, &'static str); 3] = [
+    pub const MEANINGS: [(&'static str, &'static str); 4] = [
+        (
+            "connection",
+            "The named connection on party (outgoing) or accept.party (incoming). \
+             It supplies the address, transport and Secret reference.",
+        ),
         (
             "secret",
             "The name of the secret the Location presents to the party it connects to, \
@@ -332,7 +343,8 @@ impl ConfiguredLocation {
 /// When the text is not TOML, lacks a key the document requires, or is a
 /// cluster's `cluster.xmip`, which a node reads only as its slice.
 pub fn parse_toml(source: &str) -> Result<XmipConfigurationDocument, String> {
-    let document = toml::from_str(source).map_err(|error: toml::de::Error| error.to_string())?;
+    let mut document: XmipConfigurationDocument =
+        toml::from_str(source).map_err(|error: toml::de::Error| error.to_string())?;
     if is_cluster(source) {
         return Err(
             "this is a cluster's cluster.xmip, which declares [nodes]; a node reads the slice \
@@ -340,6 +352,7 @@ pub fn parse_toml(source: &str) -> Result<XmipConfigurationDocument, String> {
                 .to_string(),
         );
     }
+    connection::resolve(&mut document)?;
     Ok(document)
 }
 
