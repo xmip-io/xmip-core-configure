@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
 use std::time::Instant;
 
-use super::checkpoint::Checkpoint;
+use super::checkpoint::{self, Checkpoint};
 use super::host::{CHECKPOINT_VARIABLE, ID_VARIABLE, SNAPSHOT_VARIABLE};
 use super::{Identity, Snapshot};
 
@@ -24,6 +24,14 @@ pub static INSTALLED: LazyLock<Result<Option<Directory>, String>> = LazyLock::ne
     }
 });
 
+/// Why the installed directory granted no one a role when last asked, in
+/// words an operator can act on; `None` where it stands, or none is installed.
+#[must_use]
+pub fn withheld() -> Option<String> {
+    let directory = INSTALLED.as_ref().ok()?.as_ref()?;
+    directory.current.lock().ok()?.withheld.clone()
+}
+
 /// Only directory administrators may write this file or replace its parent.
 pub struct Directory {
     path: PathBuf,
@@ -42,6 +50,9 @@ struct Current {
     text: String,
     snapshot: Snapshot,
     clock: Option<(i64, Instant)>,
+    /// The checkpoint's corrections this process has followed.
+    corrections: u64,
+    withheld: Option<String>,
 }
 
 impl Current {
@@ -57,6 +68,15 @@ impl Current {
         }
         self.clock = Some((wall, tick));
         wall
+    }
+
+    // The time kept here came from the clock an administrator has since
+    // corrected. Kept, it would be written back over the correction.
+    fn follow(&mut self, corrections: u64) {
+        if self.corrections != corrections {
+            self.corrections = corrections;
+            self.clock = None;
+        }
     }
 
     fn refresh(&mut self, text: String, id: &str, wall: i64) -> Option<()> {
@@ -82,6 +102,8 @@ impl Directory {
             text,
             snapshot,
             clock: None,
+            corrections: 0,
+            withheld: None,
         });
         Ok(Self {
             path,
@@ -97,13 +119,23 @@ impl Directory {
     pub fn role(&self, identity: Identity<'_>, cluster: &str, wall: i64) -> Option<i32> {
         let mut current = self.current.lock().ok()?;
         let mut state = Checkpoint::lock(&self.path, &self.anchor, &self.id).ok()?;
+        current.follow(state.corrections());
+        current.withheld = None;
         let now = current.time(wall, Instant::now());
         let text = std::fs::read_to_string(&self.path).ok()?;
         current.refresh(text, &self.id, wall)?;
         if wall < current.snapshot.issued {
             return None;
         }
-        state.accept(&current.snapshot, &current.text, now).ok()?;
+        if let Err(reason) = state.accept(&current.snapshot, &current.text, now) {
+            let ahead = wall < now && wall < current.snapshot.expires;
+            current.withheld = Some(if ahead {
+                checkpoint::ahead(now.saturating_sub(wall))
+            } else {
+                reason
+            });
+            return None;
+        }
         current.snapshot.role(identity, cluster, now)
     }
 }
@@ -165,11 +197,53 @@ groups = ["g"]
             snapshot: Snapshot::parse(FIRST, "one").expect("parse"),
             text: FIRST.into(),
             clock: None,
+            corrections: 0,
+            withheld: None,
         };
         let start = Instant::now();
         assert_eq!(current.time(199, start), 199);
         assert_eq!(current.time(101, start + Duration::from_millis(700)), 199);
         assert_eq!(current.time(102, start + Duration::from_secs(1)), 200);
+    }
+
+    /// A running process and a fresh one, both refused after the clock was
+    /// ahead past the expiry and corrected, until an administrator says so.
+    #[test]
+    fn a_clock_that_was_ahead_is_corrected_by_an_administrator_alone() {
+        let folder = file::temporary::Folder::new("ahead");
+        let protected = file::temporary::Folder::new("authority");
+        let anchor = protected.join("anchor");
+        let path = folder.join("directory.toml");
+        std::fs::write(&path, FIRST).expect("write");
+        Checkpoint::initialize(&path, &anchor, "one", FIRST, 100, 100).expect("initialize");
+        let open = || Directory::open(path.clone(), anchor.clone(), "one".into()).expect("open");
+        let alice = |at: &Directory, now| at.role(Identity::Account("alice"), "test", now);
+        let said = |at: &Directory| at.current.lock().expect("held").withheld.clone();
+        let running = open();
+        assert_eq!(alice(&running, 150), Some(2));
+        assert_eq!(alice(&running, 5000), None);
+        assert_eq!(said(&running), Some("membership has expired".into()));
+        for refused in [&running, &open()] {
+            assert_eq!(alice(refused, 151), None);
+            let words = said(refused).expect("why");
+            assert!(words.contains("--clock-corrected"), "{words}");
+        }
+
+        let correct = |now| {
+            let mut state = Checkpoint::lock(&path, &anchor, "one").expect("lock");
+            state.correct(now)
+        };
+        assert!(correct(99).is_err(), "before the snapshot was issued");
+        assert_eq!(alice(&open(), 151), None);
+        assert!(correct(151).expect("corrected") >= 4849);
+        assert_eq!(correct(151), Ok(0), "nothing left to correct");
+        assert_eq!(alice(&running, 151), Some(2));
+        assert_eq!(said(&running), None);
+        assert_eq!(alice(&open(), 152), Some(2));
+
+        // The snapshot's own order stands: a conflicting one is still refused.
+        std::fs::write(&path, FIRST.replace("alice", "mallory")).expect("write");
+        assert_eq!(alice(&open(), 153), None);
     }
 
     #[test]

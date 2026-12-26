@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use super::distribution::{apply, initialize, receipt};
+use super::distribution::{apply, correct, initialize, receipt};
 
 /// The trusted directory's identifier, in a service's environment.
 pub const ID_VARIABLE: &str = "XMIP_DIRECTORY_ID";
@@ -104,6 +104,15 @@ impl Host {
             changed: true,
         })
     }
+
+    /// Set the checkpoint's time back to this host's clock, which was ahead
+    /// and is right now ([`correct`]): by how many seconds.
+    ///
+    /// # Errors
+    /// What [`correct`] refuses.
+    pub fn correct_clock(&self) -> Result<i64, String> {
+        correct(&self.snapshot, &self.checkpoint, &self.directory_id)
+    }
 }
 
 fn first(path: &Path, text: &str) -> std::io::Result<()> {
@@ -121,6 +130,7 @@ fn first(path: &Path, text: &str) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::checkpoint::Checkpoint;
     use super::*;
 
     const FIRST: &str = "directory_id = \"one\"\nissued = 1\nexpires = 4102444800\n\
@@ -159,6 +169,23 @@ mod tests {
         assert!(provision(&next).expect("later").changed);
         assert!(provision(FIRST).is_err(), "older");
         assert_eq!(fs::read_to_string(&host.snapshot).expect("held"), next);
+
+        // The clock was a day ahead when the record was last written.
+        let ahead = xcore::Clock::unix_seconds(&xcore::SystemClock) + 86_400;
+        let snapshot = super::super::Snapshot::parse(&next, "one").expect("snapshot");
+        Checkpoint::lock(&host.snapshot, &host.checkpoint, "one")
+            .and_then(|mut state| {
+                state
+                    .accept(&snapshot, &next, ahead)
+                    .map_err(std::io::Error::other)
+            })
+            .expect("recorded");
+        let refused = provision(&next).expect_err("locked out");
+        assert!(refused.contains("--clock-corrected"), "{refused}");
+        let corrected = host.correct_clock().expect("corrected");
+        assert!((86_300..=86_400).contains(&corrected), "{corrected}");
+        assert_eq!(host.correct_clock(), Ok(0));
+        assert!(!provision(&next).expect("admitted again").changed);
 
         // Never a new record over a lost one.
         fs::remove_file(&host.checkpoint).expect("lost");

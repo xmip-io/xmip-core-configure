@@ -167,7 +167,7 @@ pub mod distribution;
 pub mod host;
 mod installed;
 pub mod publication;
-pub use installed::INSTALLED;
+pub use installed::{INSTALLED, withheld};
 
 #[cfg(test)]
 mod tests {

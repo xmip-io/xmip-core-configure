@@ -8,7 +8,8 @@ use codec::digest::sha256;
 
 use super::Snapshot;
 
-const SIZE: usize = 112;
+const BODY: usize = 88;
+const SIZE: usize = BODY + 32;
 
 // Backup boundaries are an administrator decision. Reject a local sidecar
 // even when a directory alias hides the shared location.
@@ -33,11 +34,21 @@ pub(super) struct Checkpoint {
     issued: i64,
     digest: [u8; 32],
     time: i64,
+    corrections: u64,
     directory: [u8; 32],
 }
 
 fn invalid() -> io::Error {
-    io::Error::other("invalid or stale directory checkpoint")
+    io::Error::other("invalid directory checkpoint")
+}
+
+/// A clock behind what this host recorded, and the act that corrects it.
+pub(super) fn ahead(seconds: i64) -> String {
+    format!(
+        "this host's clock was ahead: it is {seconds} seconds behind the latest time recorded. \
+         Make sure the clock is right, then run, as an administrator, \
+         xmip-service --configuration <node.xmip> --membership <directory.toml> --clock-corrected"
+    )
 }
 
 impl Checkpoint {
@@ -61,6 +72,7 @@ impl Checkpoint {
             issued,
             digest: sha256(text.as_bytes()),
             time: now,
+            corrections: 0,
             directory: sha256(id.as_bytes()),
         };
         state.save()?;
@@ -79,7 +91,7 @@ impl Checkpoint {
         let directory = sha256(id.as_bytes());
         if file.metadata()?.len() != SIZE as u64
             || bytes[..32] != directory
-            || bytes[80..] != sha256(&bytes[..80])
+            || bytes[BODY..] != sha256(&bytes[..BODY])
         {
             return Err(invalid());
         }
@@ -89,6 +101,7 @@ impl Checkpoint {
             issued: i64::from_le_bytes(bytes[32..40].try_into().map_err(|_size| invalid())?),
             digest: bytes[40..72].try_into().map_err(|_size| invalid())?,
             time: i64::from_le_bytes(bytes[72..80].try_into().map_err(|_size| invalid())?),
+            corrections: u64::from_le_bytes(bytes[80..BODY].try_into().map_err(|_size| invalid())?),
         })
     }
 
@@ -98,32 +111,75 @@ impl Checkpoint {
         bytes[32..40].copy_from_slice(&self.issued.to_le_bytes());
         bytes[40..72].copy_from_slice(&self.digest);
         bytes[72..80].copy_from_slice(&self.time.to_le_bytes());
-        let checksum = sha256(&bytes[..80]);
-        bytes[80..].copy_from_slice(&checksum);
+        bytes[80..BODY].copy_from_slice(&self.corrections.to_le_bytes());
+        let checksum = sha256(&bytes[..BODY]);
+        bytes[BODY..].copy_from_slice(&checksum);
         self.file.rewind()?;
         self.file.write_all(&bytes)?;
         self.file.sync_all()
     }
 
+    /// How many times an administrator corrected the time. A process that
+    /// sees it change drops the time it kept itself, which came from the
+    /// clock that was ahead.
+    pub(super) const fn corrections(&self) -> u64 {
+        self.corrections
+    }
+
+    /// An administrator's word that the clock is right now and was ahead
+    /// before. The accepted snapshot and its order stay as they are. Answers
+    /// how many seconds the record was ahead, 0 where there was nothing to
+    /// correct.
+    ///
+    /// # Errors
+    /// A clock before the accepted snapshot was issued is not right yet.
+    pub(super) fn correct(&mut self, now: i64) -> Result<i64, String> {
+        if now < self.issued {
+            return Err(format!(
+                "the clock is {} seconds before the membership in place was issued. \
+                 Set the clock right first",
+                self.issued.saturating_sub(now)
+            ));
+        }
+        let seconds = self.time.saturating_sub(now);
+        if seconds <= 0 {
+            return Ok(0);
+        }
+        self.time = now;
+        self.corrections = self.corrections.wrapping_add(1);
+        self.save()
+            .map_err(|_io| "cannot write the membership checkpoint")?;
+        Ok(seconds)
+    }
+
     // Reject a clock behind a previous process's observation. Record expiry
-    // even on denial. A later host clock correction must never revive a grant.
-    pub(super) fn accept(&mut self, snapshot: &Snapshot, text: &str, now: i64) -> io::Result<()> {
+    // even on denial. A later host clock correction must never revive a grant
+    // by itself: only an administrator's `correct` sets the time back.
+    pub(super) fn accept(
+        &mut self,
+        snapshot: &Snapshot,
+        text: &str,
+        now: i64,
+    ) -> Result<(), String> {
+        if now < self.time {
+            return Err(ahead(self.time.saturating_sub(now)));
+        }
         let digest = sha256(text.as_bytes());
-        if now < self.time
-            || snapshot.issued > now
+        if snapshot.issued > now
             || snapshot.issued < self.issued
             || (snapshot.issued == self.issued && digest != self.digest)
         {
-            return Err(invalid());
+            return Err("membership is stale or conflicts with the one accepted".into());
         }
         if self.issued != snapshot.issued || now != self.time {
             self.issued = snapshot.issued;
             self.digest = digest;
             self.time = now;
-            self.save()?;
+            self.save()
+                .map_err(|_io| "cannot write the membership checkpoint")?;
         }
         if now >= snapshot.expires {
-            return Err(invalid());
+            return Err("membership has expired".into());
         }
         Ok(())
     }

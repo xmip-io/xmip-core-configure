@@ -58,10 +58,21 @@ pub fn verify(path: &Path, anchor: &Path, id: &str) -> Result<String, String> {
         Checkpoint::lock(path, anchor, id).map_err(|_io| "cannot lock membership state")?;
     let text = fs::read_to_string(path).map_err(|_io| "cannot read membership")?;
     let snapshot = Snapshot::parse(&text, id)?;
-    state
-        .accept(&snapshot, &text, SystemClock.unix_seconds())
-        .map_err(|_io| "membership is stale or outside its validity interval")?;
+    state.accept(&snapshot, &text, SystemClock.unix_seconds())?;
     Ok(hex::encode(&sha256(text.as_bytes())))
+}
+
+/// Set the recorded time back to this host's clock, which an administrator
+/// says was ahead and is right now. Answers by how many seconds, 0 where the
+/// record was not ahead. The installed snapshot and its order are kept.
+///
+/// # Errors
+/// Damaged local state, or a clock before the snapshot in place was issued.
+pub fn correct(path: &Path, anchor: &Path, id: &str) -> Result<i64, String> {
+    regular(path)?;
+    Checkpoint::lock(path, anchor, id)
+        .map_err(|_io| "cannot lock membership state")?
+        .correct(SystemClock.unix_seconds())
 }
 
 /// Validate and install a complete snapshot while readers and other publishers wait.
@@ -80,11 +91,7 @@ pub fn apply(path: &Path, anchor: &Path, id: &str, text: &str) -> Result<String,
         return Err("membership is older or conflicts with installed version".into());
     }
     let digest = hex::encode(&sha256(text.as_bytes()));
-    let mut advance = || {
-        state
-            .accept(&snapshot, text, now)
-            .map_err(|_io| "cannot advance membership checkpoint")
-    };
+    let mut advance = || state.accept(&snapshot, text, now);
     if previous == text {
         advance()?;
     } else {
@@ -97,7 +104,7 @@ pub fn apply(path: &Path, anchor: &Path, id: &str, text: &str) -> Result<String,
 fn replace(
     path: &Path,
     text: &str,
-    advance: impl FnOnce() -> Result<(), &'static str>,
+    advance: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
     let name = hex::encode(&random::array::<16>());
     let stage = path.with_file_name(format!(".membership-{name}"));
