@@ -227,7 +227,7 @@ runtime reads each bound section as the node starts (`xmip-core-runtime`,
 
 ## The slice
 
-`configure::slice(cluster, node)` (`src/cluster.rs`) is the one slicing: it
+`configure::slice(cluster, node)` (`src/cluster/sliced.rs`) is the one slicing: it
 writes the node `node` its configuration document, which
 `configure::parse_toml` reads as it reads any node's.
 
@@ -304,7 +304,7 @@ document holding `[nodes]`, saying it is a cluster's to slice.
   `cargo test --test deploy` slices the System Tests' file, which the example
   environment runs, for every node it declares and reads each slice as
   `xmip-service` does.
-- **The Operation Desktop**, when its Configure page saves the cluster's
+- **The Operation Desktop**, when its Parties page saves the cluster's
   file (ADR-0031, amendment 2026-10-05: *the cluster TOML file is sliced
   into node TOML files and shipped to each node on save*): through the
   runtime's `xmip_cluster_signed_slice_v1` (`xmip_operate.h` section 10),
@@ -325,9 +325,9 @@ document holding `[nodes]`, saying it is a cluster's to slice.
   `[nodes]` (`configure::document_kind`) and validates it node by node,
   each problem opening with its node's location,
   `xmip:///<cluster>/node/<name>` (ADR-0027 clause 4). Every surface that
-  validates a text through it — the desktop editor, the language server,
-  `xmip validate`, `Test-XmipNodeConfiguration` — is answered for a
-  cluster's file the same way.
+  validates a text through it — the language server, `xmip validate`,
+  `Test-XmipNodeConfiguration` — is answered for a cluster's file the same
+  way.
 
 ## Saving is not delivering
 
@@ -349,8 +349,8 @@ accepted or been activated anywhere but on the desktop's own node.
 ## The designer's views of it
 
 The VS Code designer is a view of the file's own sections, artifact by
-artifact (ADR-0064, amendment 2026-10-03), and so is the Operation
-Desktop's Configure page; what both show and do is xmip-core-operate's
+artifact (ADR-0064, amendment 2026-10-03). Operations opens the file
+read-only (amendment 2026-12-16). What the designer shows and does is xmip-core-operate's
 designer, reading the file through this crate and reached through its
 library's `xmip_operate.h` section 10 (ADR-0064, amendment 2026-11-16);
 the paths below are that repository's:

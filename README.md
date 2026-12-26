@@ -141,7 +141,7 @@ for two domains are refused in words.
 
 A cluster's configuration is one `cluster.xmip`: its shared sections once and
 each node's under `[nodes.<name>]`, and `slice` is the one slicing of it
-into a node's document, the node's value winning (`cluster.rs`; ADR-0031,
+into a node's document, the node's value winning (`cluster/sliced.rs`; ADR-0031,
 amendment 2026-10-03). Every slice lists every node the file declares in
 its `[service] nodes`, derived from `[nodes]` and never written by hand:
 the only names the cluster's authority issues a node's certificate to and

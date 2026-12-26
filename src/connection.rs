@@ -68,24 +68,62 @@ impl Connection {
     }
 }
 
-/// Reject embedded credentials in both Party endpoints and binding profiles.
-pub(crate) fn check_address(address: &str) -> Result<(), String> {
-    let host = address.split_once("://").map_or(address, |(_, rest)| rest);
-    if host
-        .split('/')
-        .next()
-        .is_some_and(|host| host.contains('@'))
-        || address
-            .to_ascii_lowercase()
-            .split(['?', '&', ';'])
-            .any(|part| {
-                matches!(
-                    part.split('=').next(),
-                    Some("token" | "password" | "sig" | "key")
-                )
-            })
+const EMBEDDED: &str = "Review the address for embedded credentials";
+
+/// Refuse any user information in an address: who presents what is the
+/// Party's to say, never the address's.
+pub(crate) fn check_user(address: &str) -> Result<(), String> {
+    let target = net::Target::parse(address).unwrap_or_else(|_| net::Target::bare(address));
+    if target.user().is_some() {
+        return Err(EMBEDDED.into());
+    }
+    Ok(())
+}
+
+/// The parameters an address carries, in its query and beside its path
+/// (`;name=value`), each by its name as written; `None` where one gives a
+/// value and no name, which is never said.
+pub(crate) fn parameters(address: &str) -> impl Iterator<Item = Option<&str>> {
+    let (address, _fragment) = address.split_once('#').unwrap_or((address, ""));
+    let (path, query) = address.split_once('?').unwrap_or((address, ""));
+    path.split([';', '&'])
+        .skip(1)
+        .filter(|part| part.contains('='))
+        .chain(query.split([';', '&', '?']).filter(|part| !part.is_empty()))
+        .map(|part| part.split_once('=').map(|(name, _)| name))
+}
+
+/// Whether a field's name says it holds a credential: for the cluster's own
+/// fields, which no technology declares. A setting is held to its
+/// declaration instead (`dependency::package`).
+pub(crate) fn reserved(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().replace(['-', '_'], "").as_str(),
+        "secret"
+            | "password"
+            | "passwd"
+            | "passphrase"
+            | "pwd"
+            | "token"
+            | "accesstoken"
+            | "apikey"
+            | "accountkey"
+            | "privatekey"
+            | "clientsecret"
+            | "connectionstring"
+            | "authorization"
+    )
+}
+
+/// A Party's own endpoint, read where no transport's declaration is at hand
+/// and never exported.
+fn check_endpoint(address: &str) -> Result<(), String> {
+    check_user(address)?;
+    if parameters(address)
+        .flatten()
+        .any(|name| reserved(name) || matches!(name.to_ascii_lowercase().as_str(), "sig" | "key"))
     {
-        return Err("Review the address for embedded credentials".into());
+        return Err(EMBEDDED.into());
     }
     Ok(())
 }
@@ -93,7 +131,7 @@ pub(crate) fn check_address(address: &str) -> Result<(), String> {
 fn validate(party: &PartyConfiguration) -> Result<(), String> {
     let mut names = std::collections::HashSet::new();
     for entry in &party.connections {
-        check_address(&entry.address)?;
+        check_endpoint(&entry.address)?;
         if entry.name.trim().is_empty()
             || !names.insert(&entry.name)
             || entry.address.trim().is_empty()
@@ -229,11 +267,18 @@ pub(super) fn resolve(doc: &mut XmipConfigurationDocument) -> Result<(), String>
 mod tests {
     use crate::parse_toml;
 
-    const SOURCE: &str = r#"
-[service]
-name = "n"
-cluster_name = "c"
-node_name = "d"
+    /// A node's configuration, its names the test cluster's.
+    fn source() -> String {
+        let cluster = crate::fixture::test_cluster();
+        let node = &cluster.node(0).name;
+        format!(
+            "[service]\nname = \"n\"\ncluster_name = \"{}\"\nnode_name = \"{node}\"\n{}",
+            cluster.name,
+            BOUND.replace("<node>", node)
+        )
+    }
+
+    const BOUND: &str = r#"
 [[parties]]
 name = "Supplier"
 identities = [{mechanism = "password", purpose = "both", value = "client", secret = "login"}]
@@ -250,7 +295,7 @@ accept.party = ["Supplier"]
 [[applications]]
 name = "Orders"
 [[applications.receive_locations]]
-node = "d"
+node = "<node>"
 name = "Poll"
 party = "Supplier"
 connection = "Orders"
@@ -262,7 +307,7 @@ connection = "Orders"
 
     #[test]
     fn one_endpoint_for_listening_polling_and_sending() {
-        let doc = parse_toml(SOURCE).expect("resolves");
+        let doc = parse_toml(&source()).expect("resolves");
         let listener = &doc.receive_locations[0];
         assert_eq!(listener.accept.mechanism, ["password"]);
         let poll = &doc.applications[0].receive_locations[0].location;
@@ -277,8 +322,9 @@ connection = "Orders"
 
     #[test]
     fn a_connection_cannot_be_redirected_or_used_in_the_wrong_direction() {
+        let source = source();
         for extra in ["address = 'https://other'", "secret = 'other'"] {
-            assert!(parse_toml(&format!("{SOURCE}{extra}")).is_err());
+            assert!(parse_toml(&format!("{source}{extra}")).is_err());
         }
         for (key, value) in [
             ("https://supplier", "https://user:password@supplier"),
@@ -293,7 +339,7 @@ connection = "Orders"
             ("connection = \"Orders\"", "connection = 'missing'"),
             ("connection = \"Orders\"", "address = 'https://other'"),
         ] {
-            assert!(parse_toml(&SOURCE.replace(key, value)).is_err(), "{value}");
+            assert!(parse_toml(&source.replace(key, value)).is_err(), "{value}");
         }
     }
 }

@@ -6,16 +6,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use super::inventory;
-use crate::{ApplicationSection, Correlation, XmipApplication};
+use crate::{ApplicationSection, Correlation, Declarations, XmipApplication};
 
 mod conflicts;
 mod stage;
 pub use stage::stage;
 mod preprocess;
 mod profile;
+mod screen;
 pub use preprocess::preprocess;
 mod variables;
 pub use profile::{bindings, import_with_bindings};
+use screen::Known;
 pub use variables::import_with_variables;
 
 #[cfg(test)]
@@ -41,7 +43,15 @@ struct Package {
 }
 
 fn read<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
-    toml::from_str(text).map_err(|error| error.to_string())
+    toml::from_str(text).map_err(|error| unread(text, &error))
+}
+
+/// Why a document does not read, by its line and never the line itself,
+/// which may hold what must not be printed.
+fn unread(text: &str, error: &toml::de::Error) -> String {
+    let before = error.span().and_then(|at| text.get(..at.start));
+    let line = before.map_or(1, |before| before.matches('\n').count() + 1);
+    format!("Line {line}: {}", error.message())
 }
 
 fn write(value: &impl Serialize) -> Result<String, String> {
@@ -149,8 +159,9 @@ fn selected_sets(all: Vec<Correlation>, mut required: Names) -> Result<Vec<Corre
 /// Export the selected Integration, descendants, shared designs and requirements.
 ///
 /// # Errors
-/// A missing reference, ambiguous design or dependency cycle prevents export.
-pub fn export(source: &str, root: &str) -> Result<String, String> {
+/// A missing reference, ambiguous design or dependency cycle prevents export,
+/// and so does a setting `declared` and the source's modules do not cover.
+pub fn export(source: &str, root: &str, declared: &Declarations) -> Result<String, String> {
     let inventory = inventory::read(source)?;
     let document: Designs = read(source)?;
     let designs = crate::applications(source)?;
@@ -204,16 +215,17 @@ pub fn export(source: &str, root: &str) -> Result<String, String> {
             .collect(),
     };
     let output = write(&package)?;
-    profile::check_settings(&read::<toml::Value>(&output)?)?;
+    Known::of(&screen::table(source)?, declared).portable(&screen::table(&output)?)?;
     Ok(output)
 }
 
 /// Stage a merge without modifying the target file or its bindings.
 ///
 /// # Errors
-/// Reject malformed packages, unrelated designs and conflicting definitions.
-pub fn import(target: &str, text: &str) -> Result<String, String> {
-    profile::check_settings(&read::<toml::Value>(text)?)?;
+/// Reject malformed packages, unrelated designs, conflicting definitions and
+/// a setting `declared` and the target's modules do not cover.
+pub fn import(target: &str, text: &str, declared: &Declarations) -> Result<String, String> {
+    Known::of(&screen::table(target)?, declared).portable(&screen::table(text)?)?;
     let package: Package = read(text)?;
     if package.format != 1 {
         return Err(format!(

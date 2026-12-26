@@ -1,8 +1,9 @@
 //! A binding profile is the selected environment's ordinary [[applications]]
 //! sections. Keep Party references. Never expand them to identities or secrets.
 
+use super::screen::{self, Known};
 use super::{Names, Package, read, write};
-use crate::{ApplicationBinding, XmipApplication};
+use crate::{ApplicationBinding, Declarations, XmipApplication};
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, Serialize)]
@@ -20,8 +21,9 @@ struct Site {
 /// Extract only bindings belonging to the selected Integration package.
 ///
 /// # Errors
-/// Invalid input or an embedded credential in an address or settings.
-pub fn bindings(source: &str, package: &str) -> Result<String, String> {
+/// Invalid input, a credential in an address, or a setting no declaration in
+/// `declared` or the source's modules covers.
+pub fn bindings(source: &str, package: &str, declared: &Declarations) -> Result<String, String> {
     let package: Package = read(package)?;
     let names = package
         .xmip_applications
@@ -38,26 +40,8 @@ pub fn bindings(source: &str, package: &str) -> Result<String, String> {
             .collect(),
     };
     let text = write(&profile)?;
-    check_settings(&read::<toml::Value>(&text)?)?;
+    Known::of(&screen::table(source)?, declared).portable(&screen::table(&text)?)?;
     Ok(text)
-}
-
-pub(super) fn check_settings(value: &toml::Value) -> Result<(), String> {
-    match value {
-        toml::Value::Table(fields) => {
-            for (name, value) in fields {
-                check_field(name, value)?;
-                check_settings(value)?;
-            }
-        }
-        toml::Value::Array(items) => {
-            for item in items {
-                check_settings(item)?;
-            }
-        }
-        _ => {}
-    }
-    Ok(())
 }
 
 fn validate(
@@ -114,10 +98,16 @@ fn validate(
 /// Existing bindings must agree. No other Integration can be changed.
 ///
 /// # Errors
-/// Reject conflicts, foreign bindings and references outside the target.
-pub fn import_with_bindings(target: &str, text: &str, profile: &str) -> Result<String, String> {
-    let mut candidate = super::import(target, text)?;
-    check_settings(&read::<toml::Value>(profile)?)?;
+/// Reject conflicts, foreign bindings, references outside the target and
+/// settings `declared` and the target's modules do not cover.
+pub fn import_with_bindings(
+    target: &str,
+    text: &str,
+    profile: &str,
+    declared: &Declarations,
+) -> Result<String, String> {
+    let mut candidate = super::import(target, text, declared)?;
+    Known::of(&screen::table(target)?, declared).portable(&screen::table(profile)?)?;
     let profile: Profile = read(profile)?;
     let designs = crate::applications(text)?;
     let nodes = crate::cluster::nodes(target)?.into_iter().collect();
@@ -217,28 +207,4 @@ pub(super) fn validate_shape(text: &str) -> Result<(), String> {
     toml::from_str::<Profile>(text)
         .map(|_| ())
         .map_err(|_error| "Binding value does not match the target field type".to_owned())
-}
-
-pub(super) fn check_field(name: &str, value: &toml::Value) -> Result<(), String> {
-    let key = name.to_ascii_lowercase().replace(['-', '_'], "");
-    if matches!(
-        key.as_str(),
-        "secret"
-            | "password"
-            | "passwd"
-            | "token"
-            | "accesstoken"
-            | "apikey"
-            | "privatekey"
-            | "clientsecret"
-            | "authorization"
-    ) {
-        return Err(format!("Use a Party reference instead of '{name}'"));
-    }
-    if key == "address"
-        && let Some(address) = value.as_str()
-    {
-        crate::connection::check_address(address)?;
-    }
-    Ok(())
 }

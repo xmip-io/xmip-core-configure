@@ -121,7 +121,7 @@ For example, the design can contain an explicit value reference.
 [service]
 short_name = { variable = "cluster_code" }
 
-[nodes.Inbound]
+[nodes.<node>]
 roles = "receiving"
 ```
 
@@ -163,8 +163,12 @@ Review dependency and placement reports before activating any candidate.
 
 Environment bindings, Party identity records and Secret stores stay outside the
 package. A profile containing a direct Location Secret must first be converted
-to a Party binding. Review free-form settings and expressions for sensitive
-literals before distribution. The tool cannot identify arbitrary embedded data.
+to a Party binding. A setting travels only where the transport, contract or
+module unit that takes it declares it, and declares it no Secret. Any other is
+refused by its name, never with its value. An address travels without user
+information, and with a query parameter only where its transport declares it.
+Review the values of declared settings and expressions for sensitive literals
+before distribution. The tool cannot identify data embedded in them.
 Protect the staged candidate like the target because it retains local settings.
 
 ## Conflict handling

@@ -4,7 +4,8 @@
 
 use toml::{Table, Value};
 
-use super::{read, sliced};
+use super::read;
+use super::sliced::sliced;
 
 /// The cluster's name its file `cluster` declares: its `[service]
 /// cluster_name`, or, where it declares none, its `[service] short_name`

@@ -4,6 +4,7 @@ use serde::Deserialize;
 use toml::{Table, Value};
 
 use super::{import_with_bindings, profile, write};
+use crate::Declarations;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -22,6 +23,7 @@ pub fn import_with_variables(
     package: &str,
     bindings: &str,
     site: &str,
+    declared: &Declarations,
 ) -> Result<String, String> {
     let values = site_values(site)?;
     let mut profile: Value =
@@ -43,12 +45,12 @@ pub fn import_with_variables(
             }
         }
     }
-    profile::check_settings(&profile)?;
     // A type error should identify the binding problem without echoing
-    // site values to a deployment log.
+    // site values to a deployment log. The import holds the resolved
+    // settings and addresses to their declarations.
     let resolved = write(&profile)?;
     profile::validate_shape(&resolved)?;
-    import_with_bindings(target, package, &resolved)
+    import_with_bindings(target, package, &resolved, declared)
 }
 
 fn resolve(value: &mut Value, variables: &Table) -> Result<(), String> {

@@ -89,12 +89,13 @@ A node's flow is **Receive Location → Work Process → Send Location**, each L
 
 ## Two ways to author it
 
-1. **The designers** — the VS Code extension and the Operation Desktop's
-   Configure page, each a view over the cluster's file that edits it in
-   place ([`cluster-configuration.md`](cluster-configuration.md), *The
-   designer's views of it*).
-2. **The configuration TOML directly** — the same document the designers
-   read and write. Minimal shape, a node that takes files from one folder
+1. **The designer** — the VS Code extension, a view over the cluster's file
+   that edits it in place
+   ([`cluster-configuration.md`](cluster-configuration.md), *The designer's
+   views of it*). Operations opens the file read-only (ADR-0064, amendment
+   2026-12-16).
+2. **The configuration TOML directly** — the same document the designer
+   reads and writes. Minimal shape, a node that takes files from one folder
    and puts them in another:
    ```toml
    # a complete node file
@@ -969,8 +970,8 @@ topic = "orders"
 reference = "schemas/order.json"
 ```
 
-Which settings there are is never written here, in `configure`, in the
-language server or in the desktop editor: **every technology declares its
+Which settings there are is never written here, in `configure` or in the
+language server: **every technology declares its
 own** in its own crate — each setting's name, kind (text, integer, boolean,
 duration such as `30s`, address, a secret's name, one of a list, or a table
 of text by its key),
@@ -998,9 +999,12 @@ The `contract` a Location names is one of five steps every Receive and Send
 Port and Location may configure — Prepare, Contract with `validate`,
 Transform, and Promote on receive or Demote on send — the Location in its
 Party's or endpoint's format, the Port in its one format (ADR-0031,
-amendment 2026-10-05; `runtime-model.md` section 20 has the keys). Not
-read yet: a node refuses to start a Location that names a `contract`
-([decided, not built](../../../../doc/architecture/estate-map.md#arrival-validation)).
+amendment 2026-10-05; `runtime-model.md` section 20 has the keys). A node
+built with `receive-contracts` validates bounded Messages at a Receive
+Location and its Port
+([built, in the assembled service](../../../../doc/architecture/estate-map.md#arrival-validation)).
+It still refuses to start where a Contract would decode without validating,
+on a Location that takes large Messages, and on a Send Location.
 
 ## Compiled units: Prepare, Promote, Demote, Transformation and a flow
 
@@ -1297,7 +1301,5 @@ compile is refused as it starts, not at its first Message (ADR-0066).
 
 `configure::parse_toml` reads the document, and it is the only reading of it:
 the runtime's `xmip_validate_v1` validates through it, and every surface — the
-desktop editor, the language server, `xmip validate`,
-`Test-XmipNodeConfiguration` — asks the runtime rather than judging for
-itself. The desktop editor saves a half-built document so you can keep work in
-progress, and shows the runtime's verdict on it.
+language server, `xmip validate`, `Test-XmipNodeConfiguration` — asks the
+runtime rather than judging for itself.
