@@ -4,13 +4,14 @@ use std::sync::{LazyLock, Mutex};
 use std::time::Instant;
 
 use super::checkpoint::Checkpoint;
+use super::host::{CHECKPOINT_VARIABLE, ID_VARIABLE, SNAPSHOT_VARIABLE};
 use super::{Identity, Snapshot};
 
 /// Trusted service settings are fixed at launch. Membership may change in place.
 pub static INSTALLED: LazyLock<Result<Option<Directory>, String>> = LazyLock::new(|| {
-    let path = std::env::var_os("XMIP_DIRECTORY_SNAPSHOT");
-    let id = std::env::var_os("XMIP_DIRECTORY_ID");
-    let anchor = std::env::var_os("XMIP_DIRECTORY_CHECKPOINT").map(PathBuf::from);
+    let path = std::env::var_os(SNAPSHOT_VARIABLE);
+    let id = std::env::var_os(ID_VARIABLE);
+    let anchor = std::env::var_os(CHECKPOINT_VARIABLE).map(PathBuf::from);
     match (path, id, anchor) {
         (None, None, None) => Ok(None),
         (Some(path), Some(id), Some(anchor))

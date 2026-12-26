@@ -4,10 +4,12 @@ use std::env;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
 use std::process::{Command, ExitCode, Stdio};
 
-use xmip_core_configure::directory::distribution::{apply, initialize, receipt};
+use xmip_core_configure::directory::distribution::{apply, initialize, receipt, verify};
+use xmip_core_configure::directory::host::{
+    CHECKPOINT_VARIABLE, Host, ID_VARIABLE, SNAPSHOT_VARIABLE,
+};
 
 fn main() -> ExitCode {
     match run() {
@@ -19,14 +21,6 @@ fn main() -> ExitCode {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Host {
-    directory_id: String,
-    snapshot: PathBuf,
-    checkpoint: PathBuf,
-}
-
 fn run() -> Result<(), String> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
@@ -35,30 +29,20 @@ fn run() -> Result<(), String> {
             return confirm(&receipt(&text, id)?);
         }
         [verb, file] if matches!(verb.as_str(), "receive" | "verify" | "bootstrap") => {
-            let file = Path::new(file);
-            if !file.is_absolute() || !file.symlink_metadata().is_ok_and(|m| m.is_file()) {
-                return Err("expected an absolute, regular host settings file".into());
-            }
-            let text = std::fs::read_to_string(file).map_err(|_io| "cannot read host settings")?;
-            let host: Host = toml::from_str(&text).map_err(|_parse| "invalid host settings")?;
             let Host {
                 directory_id: id,
                 snapshot,
                 checkpoint,
-            } = host;
+            } = Host::read(Path::new(file))?;
             return match verb.as_str() {
                 "receive" => receive(&snapshot, &checkpoint, &id),
                 "bootstrap" => initialize(&snapshot, &checkpoint, &id),
-                _ => confirm(&xmip_core_configure::directory::distribution::verify(
-                    &snapshot,
-                    &checkpoint,
-                    &id,
-                )?),
+                _ => confirm(&verify(&snapshot, &checkpoint, &id)?),
             };
         }
         _ => {}
     }
-    let id = env::var("XMIP_DIRECTORY_ID").map_err(|_env| "set XMIP_DIRECTORY_ID")?;
+    let id = env::var(ID_VARIABLE).map_err(|_env| "set XMIP_DIRECTORY_ID")?;
     if let [verb, file, hosts @ ..] = args.as_slice()
         && verb == "push"
         && !hosts.is_empty()
@@ -85,10 +69,9 @@ fn run() -> Result<(), String> {
             Ok(())
         };
     }
-    let path =
-        PathBuf::from(env::var_os("XMIP_DIRECTORY_SNAPSHOT").ok_or("set XMIP_DIRECTORY_SNAPSHOT")?);
+    let path = PathBuf::from(env::var_os(SNAPSHOT_VARIABLE).ok_or("set XMIP_DIRECTORY_SNAPSHOT")?);
     let anchor = PathBuf::from(
-        env::var_os("XMIP_DIRECTORY_CHECKPOINT")
+        env::var_os(CHECKPOINT_VARIABLE)
             .ok_or("set XMIP_DIRECTORY_CHECKPOINT outside the host restore set")?,
     );
     match args.as_slice() {

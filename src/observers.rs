@@ -81,25 +81,6 @@ pub fn listed(slice: &mut Table, list: &str, names: &[String]) -> Result<(), Str
     Ok(())
 }
 
-/// The cluster's file `cluster` with each of `operators` listed under its
-/// `[operate] operators`, which every node's slice is then given: on
-/// machines of their own the environment names who operates its nodes
-/// (`xmip-service --slice --operators`), a certificate's subject,
-/// `CN=<person>`, or an account, as the System Tests' run lists its tester on
-/// one computer (ADR-0009, amendment 2026-11-07).
-///
-/// # Errors
-/// The file is not TOML, or its `[operate]` is no table or `operators` no
-/// list.
-pub fn operated_by(cluster: &str, operators: &[String]) -> Result<String, String> {
-    if operators.is_empty() {
-        return Ok(cluster.to_string());
-    }
-    let mut table: Table = cluster.parse().map_err(|error| format!("{error}"))?;
-    listed(&mut table, "operators", operators)?;
-    toml::to_string(&table).map_err(|error| error.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use std::assert_matches;
@@ -199,25 +180,5 @@ mod tests {
             bare["operate"]["observers"].as_array().map(Vec::len),
             Some(3)
         );
-    }
-
-    #[test]
-    fn every_node_sliced_lists_the_operators_the_environment_names() {
-        let cluster = test_cluster();
-        let operators = ["CN=operator".to_string(), r"HOST\installer".to_string()];
-        let operated = operated_by(&cluster.text, &operators).expect("listed");
-        for one in &cluster.nodes {
-            let sliced = crate::cluster::slice(&operated, &one.name).expect("slices");
-            let table: Table = sliced.parse().expect("TOML");
-            let held = table["operate"]["operators"].as_array().expect("operators");
-            for name in &operators {
-                assert!(
-                    held.iter().any(|one| one.as_str() == Some(name.as_str())),
-                    "{} lists {name}",
-                    one.name
-                );
-            }
-        }
-        assert_eq!(operated_by(&cluster.text, &[]).expect("same"), cluster.text);
     }
 }
