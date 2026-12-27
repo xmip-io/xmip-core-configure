@@ -159,6 +159,14 @@ pub fn location_problems(
             "the Send Location '{name}' gives accept, which only a Receive Location reads"
         ));
     }
+    if side == Applies::Send && !location.limits.is_empty() {
+        problems.push(format!(
+            "the Send Location '{name}' gives limits, which only a Receive Location reads"
+        ));
+    }
+    for problem in location.limits.problems() {
+        problems.push(format!("the Location '{name}': {problem}"));
+    }
 
     problems
 }
@@ -168,7 +176,7 @@ mod tests {
     use std::assert_matches;
 
     use super::*;
-    use crate::parse_toml;
+    use crate::{ReceiveLimits, parse_toml};
     use xcore::settings::{Kind, Presence, Setting};
 
     const KAFKA: &Settings = &Settings {
@@ -255,6 +263,22 @@ mod tests {
         let problems = location_problems(&unsound, Applies::Send, &Declarations::new());
         assert_eq!(problems.len(), 1);
         assert!(problems[0].contains("names no contract"));
+    }
+
+    #[test]
+    fn limits_are_read_on_a_receive_location_and_refused_on_a_send_location() {
+        let limited = location("[send_locations.limits]\nmessages_per_second = 0\n");
+        let problems = location_problems(&limited, Applies::Send, &Declarations::new());
+        assert_eq!(
+            problems[0],
+            "the Send Location 'out' gives limits, which only a Receive Location reads"
+        );
+        let problems = location_problems(&limited, Applies::Receive, &Declarations::new());
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains(ReceiveLimits::MESSAGES),
+            "{problems:?}"
+        );
     }
 
     #[test]

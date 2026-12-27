@@ -94,6 +94,8 @@ use std::collections::BTreeMap;
 
 mod accept;
 pub use accept::Accept;
+mod receive_limits;
+pub use receive_limits::ReceiveLimits;
 use serde::{Deserialize, Serialize};
 
 /// The words every problem opens with that is the TOML reader's: a surface
@@ -265,8 +267,9 @@ impl XmipConfigurationDocument {
 /// takes: each table read through its technology's own declaration
 /// ([`settings::location_problems`], ADR-0064 amendment 2026-09-26), and
 /// empty or absent where the Location gives none. `accept` is what a
-/// Receive Location takes ([`Accept`]); a Send Location presents and gives
-/// none. A key the Location does not read is refused, never ignored.
+/// Receive Location takes ([`Accept`]) and `limits` how much of it each second
+/// ([`ReceiveLimits`]); a Send Location presents and gives neither. A key the
+/// Location does not read is refused, never ignored.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConfiguredLocation {
@@ -296,6 +299,10 @@ pub struct ConfiguredLocation {
     pub contract_settings: LocationSettings,
     #[serde(default, skip_serializing_if = "Accept::is_empty")]
     pub accept: Accept,
+    /// How much a Receive Location takes each second, and how long it keeps
+    /// its receipts. A Send Location has none.
+    #[serde(default, skip_serializing_if = "ReceiveLimits::is_empty")]
+    pub limits: ReceiveLimits,
     /// Its Preparation Steps in order, its Transformation, its Demotion
     /// and, on receive, its Promotion and Debatch, each by its
     /// entry's name ([`step`], ADR-0066 amendments 2026-10-22 and
@@ -318,8 +325,9 @@ pub struct ConfiguredLocation {
 impl ConfiguredLocation {
     /// What a Location's keys mean, in the words an editor's hover and a
     /// designer show beside the key (`xmip-core-operate`'s `design::keys`).
-    pub const MEANINGS: [(&'static str, &'static str); 5] = [
+    pub const MEANINGS: [(&'static str, &'static str); 6] = [
         source_party::MEANING,
+        (ReceiveLimits::KEY, ReceiveLimits::MEANING),
         (
             "connection",
             "The named connection on party (outgoing) or accept.party (incoming). \
