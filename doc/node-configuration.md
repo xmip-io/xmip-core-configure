@@ -471,7 +471,6 @@ operate_act = "1s"                          # how long a door holds an act's ask
 sync_beat = "1s"                            # how often an idle sync link says it is alive
 sync_silence = "3s"                         # how long a sync link may say nothing
 sync_handshake = "5s"                       # how long a sync link's handshake may take
-sync_watch = "50ms"                         # how often a waiting read looks whether it ends
 sync_connect = "2s"                         # the most a connect to a member waits
 sync_write = "10s"                          # the most a write waits on a node not reading
 sync_retry = "50ms"                         # the first wait before a member is tried again
