@@ -51,6 +51,7 @@ pub mod presenting;
 pub mod proxy;
 pub mod redundancy;
 pub mod residence;
+pub mod retention;
 pub mod section;
 pub mod service;
 pub mod settings;
@@ -82,6 +83,7 @@ pub use port::{
     Failover, OnFailure, Retry, takes_large,
 };
 pub use proxy::{ProxyConfiguration, TrustedProxyConfiguration};
+pub use retention::RetentionConfiguration;
 pub use section::{ApplicationSection, applications};
 pub use service::{DEFAULT_DATA, ServiceConfiguration, ShortName};
 pub use settings::{Declarations, LocationSettings, location_problems};
@@ -114,8 +116,12 @@ const fn starts() -> bool {
     true
 }
 
-/// One node's configuration, as the TOML on disk says it (ADR-0031).
+/// One node's configuration, as the TOML on disk says it (ADR-0031). A
+/// table or key it does not know is refused, naming it, never passed over;
+/// what a cluster's file has besides — [`cluster::NODES`],
+/// [`cluster::ENVIRONMENT`] — its slicing takes out ([`slice()`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct XmipConfigurationDocument {
     /// Generated from the selected cluster's node tables when slicing.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -200,6 +206,10 @@ pub struct XmipConfigurationDocument {
     /// the platform's, keeping its keys in the installed layout's place.
     #[serde(default, skip_serializing_if = "StoreConfiguration::is_default")]
     pub store: StoreConfiguration,
+    /// How long a Storage node keeps what it keeps, and the archive it goes
+    /// to then ([`retention`], ADR-0040). Absent, it is all kept.
+    #[serde(default, skip_serializing_if = "RetentionConfiguration::is_default")]
+    pub retention: RetentionConfiguration,
     /// The Storage nodes this node reaches Xmip Storage at, round robin
     /// ([`storage`], `deployment-model.md` section 7), and the database
     /// server a Storage node is in front of.
@@ -349,15 +359,15 @@ impl ConfiguredLocation {
     ];
 }
 
-/// Read a node configuration document. The error is the TOML reader's own
-/// words, line and column included.
+/// Read a node configuration document, the signature its cluster put under
+/// it taken apart from it and not checked ([`signed::split`]). The error is
+/// the TOML reader's own words, line and column included.
 ///
 /// # Errors
-/// When the text is not TOML, lacks a key the document requires, or is a
-/// cluster's `cluster.xmip`, which a node reads only as its slice.
+/// When the text is not TOML, lacks a key the document requires, holds a
+/// table or key it does not know, or is a cluster's `cluster.xmip`, which a
+/// node reads only as its slice.
 pub fn parse_toml(source: &str) -> Result<XmipConfigurationDocument, String> {
-    let mut document: XmipConfigurationDocument =
-        toml::from_str(source).map_err(|error: toml::de::Error| error.to_string())?;
     if is_cluster(source) {
         return Err(
             "this is a cluster's cluster.xmip, which declares [nodes]; a node reads the slice \
@@ -365,6 +375,9 @@ pub fn parse_toml(source: &str) -> Result<XmipConfigurationDocument, String> {
                 .to_string(),
         );
     }
+    let (own, _) = signed::split(source)?;
+    let mut document: XmipConfigurationDocument =
+        toml::from_str(own).map_err(|error: toml::de::Error| error.to_string())?;
     connection::resolve(&mut document)?;
     Ok(document)
 }
@@ -466,6 +479,37 @@ lifetime = \"8h\"
         let cluster = format!("{HEAD}[nodes.{node}]\n");
         assert_eq!(super::document_kind(&cluster), super::DocumentKind::Cluster);
         assert!(parse_toml(&cluster).expect_err("refused").contains("slice"));
+    }
+
+    #[test]
+    fn a_table_the_document_does_not_know_is_refused_naming_it() {
+        for (table, named) in [
+            ("[storge]\nnodes = []\n", "storge"),
+            ("[tunning]\nsegments = 44\n", "tunning"),
+            ("[[send_location]]\nname = \"out\"\n", "send_location"),
+            ("[environment]\nkind = \"x\"\n", "environment"),
+        ] {
+            let refused = parse_toml(&format!("{HEAD}{table}")).expect_err(named);
+            assert!(
+                refused.contains(&format!("unknown field `{named}`")),
+                "{refused}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_slice_reads_with_the_signature_under_it() {
+        let signature = super::signed::Signature {
+            cluster: "sha256:00".to_string(),
+            node: "d".to_string(),
+            serial: 1,
+            issued: 1,
+            by: "sha256:11".to_string(),
+            value: "AA==".to_string(),
+        };
+        let file = super::signed::joined(HEAD, &signature);
+        assert_eq!(parse_toml(&file), parse_toml(HEAD));
+        assert!(parse_toml(HEAD).is_ok());
     }
 
     #[test]

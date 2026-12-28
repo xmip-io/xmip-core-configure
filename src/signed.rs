@@ -15,6 +15,7 @@
 //! [`Pin`], what it trusts the next slice by, at [`pin_at`]; and its active
 //! configuration, the last slice that ran, at [`active_at`].
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -136,8 +137,7 @@ pub fn split(text: &str) -> Result<(&str, Option<Signature>), String> {
     };
     let table: Table = toml::from_str(&text[at..])
         .map_err(|error| format!("its {TABLE} table does not read: {}", error.message()))?;
-    // The final four lines delimit the signed metadata. A newline here
-    // would let an editor move text across the signed slice boundary.
+    // Neither a save's digest nor a node's name holds a line's end.
     if table.signature.cluster.contains(['\r', '\n']) || table.signature.node.contains(['\r', '\n'])
     {
         return Err("signature cluster and node must each fit on one line".to_string());
@@ -146,31 +146,47 @@ pub fn split(text: &str) -> Result<(&str, Option<Signature>), String> {
 }
 
 /// What the signature is over: the text signed, then the save, the node,
-/// the serial and the time `signature` names, each on a line of its own;
-/// its `by` and `value` are not, the certificate being what checks it.
+/// the serial and the time `signature` names, each after its length in
+/// bytes and a colon, so no byte of one part can be read as
+/// another's; its `by` and `value` are not, the certificate being what
+/// checks it.
 #[must_use]
 pub fn message(signed: &str, signature: &Signature) -> Vec<u8> {
-    let said = format!(
-        "\n{}\n{}\n{}\n{}",
-        signature.cluster, signature.node, signature.serial, signature.issued
-    );
-    let mut message = Vec::with_capacity(signed.len() + said.len());
-    message.extend_from_slice(signed.as_bytes());
-    message.extend_from_slice(said.as_bytes());
+    let (serial, issued) = (signature.serial.to_string(), signature.issued.to_string());
+    let mut message = Vec::with_capacity(signed.len() + 256);
+    for part in [
+        signed,
+        &signature.cluster,
+        &signature.node,
+        &serial,
+        &issued,
+    ] {
+        message.extend_from_slice(format!("{}:", part.len()).as_bytes());
+        message.extend_from_slice(part.as_bytes());
+    }
     message
 }
 
-/// `signed` with `signature`'s table under it: the file a node is given.
+/// `text` as a slice's file holds it above its signature: ended by a
+/// newline, the table opening a line of its own. What is signed is this, so
+/// what [`split`] takes from the file is what the signature is over.
+#[must_use]
+pub fn ended(text: &str) -> Cow<'_, str> {
+    if text.is_empty() || text.ends_with('\n') {
+        Cow::Borrowed(text)
+    } else {
+        Cow::Owned(format!("{text}\n"))
+    }
+}
+
+/// `signed`, as [`ended`] gives it, with `signature`'s table under it: the
+/// file a node is given.
 #[must_use]
 pub fn joined(signed: &str, signature: &Signature) -> String {
     let quote = |value: &str| toml::Value::String(value.to_string()).to_string();
-    let ended = if signed.is_empty() || signed.ends_with('\n') {
-        ""
-    } else {
-        "\n"
-    };
+    let signed = ended(signed);
     format!(
-        "{signed}{ended}{TABLE}\n\
+        "{signed}{TABLE}\n\
          # The cluster's authority signed this file as its cluster's file was\n\
          # saved; a node runs it only as it was signed (ADR-0031).\n\
          cluster = {}\nnode = {}\nserial = {}\nissued = {}\nby = {}\nvalue = {}\n",
@@ -237,6 +253,35 @@ mod tests {
         let mut changed = signature();
         changed.node = "r1\nr2".to_string();
         assert!(split(&joined("[service]\n", &changed)).is_err());
+    }
+
+    /// A slice cut at a blank line, what was cut away and the save it
+    /// named given as its save: another message, so it does not verify.
+    #[test]
+    fn a_part_of_the_message_never_reads_as_another() {
+        let whole = signature();
+        let (kept, cut) = ("[service]\n", "[storage]\nnodes = []\n");
+        let moved = Signature {
+            cluster: format!("{cut}\n{}", whole.cluster),
+            ..whole.clone()
+        };
+        assert_ne!(
+            message(&format!("{kept}\n{cut}"), &whole),
+            message(kept, &moved)
+        );
+        let node = Signature {
+            cluster: format!("{}\nr1", whole.cluster),
+            node: String::new(),
+            ..whole.clone()
+        };
+        assert_ne!(message(kept, &whole), message(kept, &node));
+    }
+
+    #[test]
+    fn a_text_without_a_last_newline_is_signed_as_its_file_holds_it() {
+        let file = joined("[service]", &signature());
+        assert_eq!(split(&file).expect("reads").0, ended("[service]"));
+        assert_matches!(ended("[service]\n"), Cow::Borrowed("[service]\n"));
     }
 
     #[test]

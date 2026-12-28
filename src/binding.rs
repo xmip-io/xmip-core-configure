@@ -105,12 +105,13 @@ pub struct Bound {
     pub work_processes: Vec<WorkProcessConfiguration>,
 }
 
-/// What the bindings in `document` say wrong: a name, the section of that
-/// name held and sound, every bound Location's node, name and address
+/// What the bindings in `document` say wrong: a name, the one section of
+/// that name held and sound, every bound Location's node, name and address
 /// present, and one binding per Location or ranked Send Port executor.
 #[must_use]
 pub fn binding_problems(document: &XmipConfigurationDocument) -> Vec<String> {
-    let mut problems = Vec::new();
+    let sections = document.xmip_applications.iter();
+    let mut problems = crate::section::repeated(sections.map(ApplicationSection::name));
     let mut bound = BTreeSet::new();
 
     for binding in &document.applications {

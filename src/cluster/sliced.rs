@@ -19,7 +19,8 @@ use crate::section::SECTIONS;
 /// # Errors
 /// When the text is not TOML, the cluster declares no node `node`, the
 /// cluster's `[service]` names a `node_name`, the node's own names another
-/// than its key, or either lists `nodes`.
+/// than its key, either lists `nodes`, or two `[[xmip_applications]]` are of
+/// one name.
 pub fn slice(cluster: &str, node: &str) -> Result<String, String> {
     match cluster_name(cluster)? {
         Some(name) => slice_named(cluster, node, &name),
@@ -48,6 +49,13 @@ pub(super) fn sliced(cluster: &str, node: &str) -> Result<String, String> {
             }
         ));
     };
+    // Said of the cluster's whole file: a slice keeps only what its node binds.
+    if let Some(Value::Array(sections)) = table.get(SECTIONS) {
+        let twice = crate::section::repeated(sections.iter().filter_map(name));
+        if !twice.is_empty() {
+            return Err(twice.join("\n"));
+        }
+    }
     let mut own = own.clone();
     own.remove(crate::execution::PRIORITY);
     let priorities = crate::execution::priorities(&declared)?;

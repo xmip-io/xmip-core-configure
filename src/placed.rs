@@ -193,14 +193,15 @@ pub fn present(
 /// Where the file's Applications or nodes do not read, or work no node of
 /// `nodes` satisfies: REFUSED, a sentence for each requirement unmet,
 /// naming it, every node considered with what it declares, and the work not
-/// placed; and work whose `requires` is no list of Node capabilities,
-/// refused in the same way.
+/// placed; work whose `requires` is no list of Node capabilities, refused
+/// in the same way; and two Locations whose names fold alike
+/// ([`Placement::folded`]), naming both.
 pub fn placements<C: Candidate>(cluster: &str, nodes: &[C]) -> Result<Vec<Placement>, String> {
     let (placed, refused) = placing(cluster, nodes)?;
-    if refused.is_empty() {
-        return Ok(placed);
+    if !refused.is_empty() {
+        return Err(refused::said_all(&refused));
     }
-    Err(refused::said_all(&refused))
+    refused::folded_alike(&placed).map_or(Ok(placed), Err)
 }
 
 /// [`placements`]' one placing: the work placed, and each sentence refusing
@@ -696,6 +697,24 @@ filter = "MessageType = 'Invoice'"
         }
         assert_eq!(with_port("ca:9000"), "ca:9000");
         assert_eq!(with_port("::1"), "[::1]:7422");
+    }
+
+    /// A folder, a far end user and a secret are a Location's name folded,
+    /// so two that fold alike are refused, a Send Port among them.
+    #[test]
+    fn two_locations_whose_names_fold_alike_are_refused_naming_both() {
+        let (text, names) = file(ROLES);
+        let present = present(&text, &names).expect("declared");
+        for alike in ["from-a", "FROM A"] {
+            let text = text.replace("\"From B\"", &format!("\"{alike}\""));
+            let refused = placements(&text, &present).expect_err("one folder");
+            for said in ["'From A'", &format!("'{alike}'"), "'from-a'"] {
+                assert!(refused.contains(said), "{said}: {refused}");
+            }
+        }
+        let crossed = text.replace("\"From B\"", "\"to a\"");
+        let refused = placements(&crossed, &present).expect_err("one far end user");
+        assert!(refused.contains("the Send Port 'To A'"), "{refused}");
     }
 
     /// `xmip-service --slice --bind` writes what the placement places,

@@ -104,6 +104,9 @@ every Send Port of the Applications; a node draws that Party by its name
 
 ## What a node keeps of its own
 
+`[retention]` says how long a Storage node keeps its audit at least, and the
+archive it goes to then (`retention.rs`; ADR-0040, amendment 2026-12-28).
+
 `[store]` names the key store an embedded Storage node's records are
 sealed under and where that keeps its keys (`store.rs`), `[service]
 short_name` the cluster's short name every surface shows

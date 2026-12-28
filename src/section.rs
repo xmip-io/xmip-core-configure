@@ -25,6 +25,8 @@
 //! ([`crate::binding`]), and the slice gives a node the sections its
 //! bindings name ([`crate::cluster::slice`]).
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 use toml::{Table, Value};
 
@@ -83,14 +85,39 @@ struct Held {
     xmip_applications: Vec<ApplicationSection>,
 }
 
+/// The refusal of each name two of `names`, `[[xmip_applications]]`, share:
+/// a binding binds the section of its name, so the second would never run.
+pub fn repeated<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let (mut seen, mut twice) = (BTreeSet::new(), BTreeSet::new());
+    for name in names {
+        if !seen.insert(name) {
+            twice.insert(name);
+        }
+    }
+    twice
+        .into_iter()
+        .map(|name| {
+            format!(
+                "two [[{SECTIONS}]] are named '{name}'; a binding binds the one of its name, \
+                 so each requires a name of its own"
+            )
+        })
+        .collect()
+}
+
 /// Every Xmip Application `source` holds as a section, in the order
 /// written, each read by the one reading of an Application: a cluster's
 /// file or a node's slice, read for `[[xmip_applications]]` alone.
 ///
 /// # Errors
-/// When the text is not TOML or a section does not read as an Application.
+/// When the text is not TOML, a section does not read as an Application, or
+/// two are of one name.
 pub fn applications(source: &str) -> Result<Vec<XmipApplication>, String> {
     let held: Held = toml::from_str(source).map_err(|error| error.to_string())?;
+    let twice = repeated(held.xmip_applications.iter().map(ApplicationSection::name));
+    if !twice.is_empty() {
+        return Err(twice.join("\n"));
+    }
     held.xmip_applications
         .iter()
         .map(ApplicationSection::application)
@@ -137,10 +164,15 @@ mod tests {
     fn every_section_a_file_holds_reads_in_order() {
         let mut held = Table::new();
         let orders = Value::Table(section(ORDERS).0);
-        held.insert(SECTIONS.into(), Value::Array(vec![orders.clone(), orders]));
+        let mut returns = orders.clone();
+        returns["name"] = Value::from("Returns");
+        held.insert(SECTIONS.into(), Value::Array(vec![orders, returns]));
         let text = toml::to_string(&held).expect("writes");
         let read = applications(&text).expect("reads");
         assert_eq!(read.len(), 2);
+        assert_eq!(read[1].name, "Returns");
+        let refused = applications(&text.replace("Returns", "Orders")).expect_err("one name");
+        assert!(refused.contains("named 'Orders'"), "{refused}");
         assert_eq!(read[0], section(ORDERS).application().expect("reads"));
         assert_eq!(
             applications("[service]\nname = \"n\"\n").expect("none"),

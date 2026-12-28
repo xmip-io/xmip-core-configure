@@ -4,7 +4,9 @@
 //! ([`super::running::runs`]), the one way work is said in a refusal and a
 //! Report, and the refusal [`super::placements`] answers.
 
-use super::Placed;
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::{Placed, Placement};
 
 /// Work no node satisfies: its list, Application and name.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +26,37 @@ impl Untaken {
 
 /// Each sentence refusing work, with the work it refuses.
 pub type Refused = Vec<(String, Vec<Untaken>)>;
+
+/// The refusal of each two of `placements` whose names fold alike
+/// ([`super::far_ends::folded`]), a line each naming both; `None` where none
+/// do. The folded name is a Location's folder, its far end user and its
+/// secret, so two of one would share all three. A Work Process has none.
+pub(super) fn folded_alike(placements: &[Placement]) -> Option<String> {
+    let mut first: BTreeMap<String, &Placement> = BTreeMap::new();
+    let mut alike = BTreeSet::new();
+    for one in placements
+        .iter()
+        .filter(|one| one.placed != Placed::Process)
+    {
+        let held = *first.entry(one.folded()).or_insert(one);
+        // One Send Port is placed on each node that may execute it.
+        let one_work = held.placed == one.placed
+            && held.application == one.application
+            && held.name == one.name;
+        if !one_work {
+            alike.insert(format!(
+                "{} and {} both have the folder, the far end user and the secret '{}'; \
+                 names differing only in case or in characters that are no letter or digit \
+                 fold alike, so one of them requires another name",
+                held.said(),
+                one.said(),
+                one.folded()
+            ));
+        }
+    }
+    let alike: Vec<String> = alike.into_iter().collect();
+    (!alike.is_empty()).then(|| alike.join("\n"))
+}
 
 /// `work` refused by `sentence`, beside the work `refused` holds refused by
 /// the same sentence.

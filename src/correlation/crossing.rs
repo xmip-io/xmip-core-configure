@@ -18,16 +18,100 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Bound;
 
-/// One path's sets in the order it takes them, and how a person names it.
-struct Path<'a> {
+/// One point a path goes through: how a person names it in the path, and
+/// the sets it takes there, in order.
+struct Point<'a> {
     named: String,
     sets: Vec<&'a str>,
 }
 
-/// Every path through `bound`, its Work Processes `work_processes` (each
-/// a name and the set it names) among them.
-fn paths<'a>(bound: &'a Bound, work_processes: &'a [(String, String)]) -> Vec<Path<'a>> {
-    let mut receives: Vec<(String, Vec<&str>)> = Vec::new();
+/// Every point of `bound` a path starts at, goes through and ends at: its
+/// Receive Locations, its Work Processes `work_processes` (each a name and
+/// the set it names) after none at all, and its Send Ports, each reached by
+/// a Send Port Group naming a set before it is reached alone. Every path is
+/// one of each, so a path is told by its three places here.
+struct Points<'a> {
+    receives: Vec<Point<'a>>,
+    middles: Vec<Point<'a>>,
+    sends: Vec<Point<'a>>,
+}
+
+/// A path by the places of its three points in [`Points`]. The least is the
+/// first, and the one a refusal names.
+type Path = (usize, usize, usize);
+
+impl<'a> Points<'a> {
+    fn of(bound: &'a Bound, work_processes: &'a [(String, String)]) -> Self {
+        let mut middles = vec![Point {
+            named: String::new(),
+            sets: Vec::new(),
+        }];
+        middles.extend(work_processes.iter().map(|(name, set)| Point {
+            named: format!(" through the Work Process '{name}'"),
+            sets: vec![set.as_str()],
+        }));
+        Self {
+            receives: receives(bound),
+            middles,
+            sends: sends(bound),
+        }
+    }
+
+    fn named(&self, (receive, middle, send): Path) -> String {
+        format!(
+            "{}{} to {}",
+            self.receives[receive].named, self.middles[middle].named, self.sends[send].named
+        )
+    }
+
+    /// Each set taken before another, and the first path that does. Two sets
+    /// are taken at one point or at two, and the first path taking them
+    /// there goes through the first points that take them and through the
+    /// first of the others: found by pairs of sets, never by every path.
+    fn before(&self) -> BTreeMap<(&'a str, &'a str), Path> {
+        let mut before = BTreeMap::new();
+        if self.receives.is_empty() || self.sends.is_empty() {
+            return before;
+        }
+        let mut take = |earlier: &'a str, later: &'a str, path: Path| {
+            if earlier != later {
+                before
+                    .entry((earlier, later))
+                    .and_modify(|held: &mut Path| *held = path.min(*held))
+                    .or_insert(path);
+            }
+        };
+        for (at, point) in self.receives.iter().enumerate() {
+            for (earlier, later) in ordered(&point.sets) {
+                take(earlier, later, (at, 0, 0));
+            }
+        }
+        for (at, point) in self.sends.iter().enumerate() {
+            for (earlier, later) in ordered(&point.sets) {
+                take(earlier, later, (0, 0, at));
+            }
+        }
+        let [receives, middles, sends] =
+            [&self.receives, &self.middles, &self.sends].map(|points| first_taking(points));
+        for (&earlier, &receive) in &receives {
+            for (&later, &middle) in &middles {
+                take(earlier, later, (receive, middle, 0));
+            }
+            for (&later, &send) in &sends {
+                take(earlier, later, (receive, 0, send));
+            }
+        }
+        for (&earlier, &middle) in &middles {
+            for (&later, &send) in &sends {
+                take(earlier, later, (0, middle, send));
+            }
+        }
+        before
+    }
+}
+
+fn receives(bound: &Bound) -> Vec<Point<'_>> {
+    let mut receives = Vec::new();
     for port in &bound.receive_ports {
         for location in &port.receive_locations {
             let sets = [&location.correlation, &port.correlation]
@@ -35,122 +119,156 @@ fn paths<'a>(bound: &'a Bound, work_processes: &'a [(String, String)]) -> Vec<Pa
                 .flatten()
                 .map(String::as_str)
                 .collect();
-            receives.push((format!("the Receive Location '{}'", location.name), sets));
+            receives.push(Point {
+                named: format!("the Receive Location '{}'", location.name),
+                sets,
+            });
         }
     }
-    let mut sends: Vec<(String, Vec<&str>)> = Vec::new();
+    receives
+}
+
+fn sends(bound: &Bound) -> Vec<Point<'_>> {
+    let mut by_location: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (location, set) in &bound.send_location_sets {
+        by_location.entry(location).or_default().push(set);
+    }
+    // The Groups naming a set, by each Send Port they reach.
+    let mut by_port: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+    for group in &bound.send_port_groups {
+        let Some(set) = &group.correlation else {
+            continue;
+        };
+        for port in &group.send_ports {
+            by_port.entry(port).or_default().push((&group.name, set));
+        }
+    }
+    let mut sends = Vec::new();
     for port in &bound.designed_send_ports {
         let mut sets: Vec<&str> = port.correlation.iter().map(String::as_str).collect();
         for name in port.leaves_by() {
-            sets.extend(
-                bound
-                    .send_location_sets
-                    .iter()
-                    .filter(|(location, _)| location == name)
-                    .map(|(_, set)| set.as_str()),
-            );
+            sets.extend(by_location.get(name.as_str()).into_iter().flatten());
         }
         // Reached by a Group naming a set, the Group's comes first.
-        for group in &bound.send_port_groups {
-            let Some(set) = &group.correlation else {
-                continue;
-            };
-            if group.send_ports.contains(&port.name) {
-                sends.push((
-                    format!(
-                        "the Send Port '{}' by the Send Port Group '{}'",
-                        port.name, group.name
-                    ),
-                    std::iter::once(set.as_str())
-                        .chain(sets.iter().copied())
-                        .collect(),
-                ));
-            }
+        for (group, set) in by_port.get(port.name.as_str()).into_iter().flatten() {
+            sends.push(Point {
+                named: format!(
+                    "the Send Port '{}' by the Send Port Group '{group}'",
+                    port.name
+                ),
+                sets: std::iter::once(*set).chain(sets.iter().copied()).collect(),
+            });
         }
-        sends.push((format!("the Send Port '{}'", port.name), sets));
+        sends.push(Point {
+            named: format!("the Send Port '{}'", port.name),
+            sets,
+        });
     }
-    let mut middles: Vec<(String, Option<&str>)> = vec![(String::new(), None)];
-    middles.extend(work_processes.iter().map(|(name, set)| {
-        (
-            format!(" through the Work Process '{name}'"),
-            Some(set.as_str()),
-        )
-    }));
-    let mut every = Vec::new();
-    for (receive, first) in &receives {
-        for (middle, between) in &middles {
-            for (send, last) in &sends {
-                every.push(Path {
-                    named: format!("{receive}{middle} to {send}"),
-                    sets: first
-                        .iter()
-                        .copied()
-                        .chain(*between)
-                        .chain(last.iter().copied())
-                        .collect(),
-                });
-            }
+    sends
+}
+
+/// Every two of `sets`, the earlier first.
+fn ordered<'a>(sets: &[&'a str]) -> impl Iterator<Item = (&'a str, &'a str)> {
+    sets.iter().enumerate().flat_map(move |(at, &earlier)| {
+        let later = sets.get(at + 1..).unwrap_or_default();
+        later.iter().map(move |&later| (earlier, later))
+    })
+}
+
+/// Each set `points` take, and the place of the first point that takes it.
+fn first_taking<'a>(points: &[Point<'a>]) -> BTreeMap<&'a str, usize> {
+    let mut first = BTreeMap::new();
+    for (at, point) in points.iter().enumerate() {
+        for &set in &point.sets {
+            first.entry(set).or_insert(at);
         }
     }
-    every
+    first
+}
+
+/// The sets of each cycle, by way of any others: every one of a group is
+/// taken before every other of it. `pairs` holds each set taken before
+/// another; a set in no cycle is a group of its own.
+fn cycles<'a>(pairs: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<Vec<&'a str>> {
+    let mut after: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut ahead: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (earlier, later) in pairs {
+        after.entry(earlier).or_default().push(later);
+        after.entry(later).or_default();
+        ahead.entry(later).or_default().push(earlier);
+        ahead.entry(earlier).or_default();
+    }
+    // The sets as a walk forward leaves them, and the walks back from the
+    // last left: each walk back is one group (Kosaraju).
+    let mut seen = BTreeSet::new();
+    let mut left = Vec::new();
+    for &set in after.keys() {
+        left.extend(walked(set, &after, &mut seen));
+    }
+    let mut seen = BTreeSet::new();
+    left.iter()
+        .rev()
+        .map(|&set| walked(set, &ahead, &mut seen))
+        .collect()
+}
+
+/// The sets reached from `from` over `edges` and not `seen`, each where the
+/// walk leaves it: after every one it reaches.
+fn walked<'a>(
+    from: &'a str,
+    edges: &BTreeMap<&'a str, Vec<&'a str>>,
+    seen: &mut BTreeSet<&'a str>,
+) -> Vec<&'a str> {
+    let mut left = Vec::new();
+    if !seen.insert(from) {
+        return left;
+    }
+    let mut walk = vec![(from, 0_usize)];
+    while let Some((set, next)) = walk.last_mut() {
+        let set = *set;
+        let to = edges.get(set).and_then(|to| to.get(*next)).copied();
+        *next += 1;
+        match to {
+            Some(to) if seen.insert(to) => walk.push((to, 0)),
+            Some(_) => {}
+            None => {
+                left.push(set);
+                walk.pop();
+            }
+        }
+    }
+    left
 }
 
 /// Where sets are taken in crossing order among `bound`'s paths: one
 /// sentence naming the sets, a path taking each order, and the fix.
 #[must_use]
 pub fn crossing(bound: &Bound, work_processes: &[(String, String)]) -> Vec<String> {
-    let paths = paths(bound, work_processes);
-    // Each set taken before another, and the first path that does.
-    let mut before: BTreeMap<(&str, &str), &str> = BTreeMap::new();
-    for path in &paths {
-        for (at, &earlier) in path.sets.iter().enumerate() {
-            for &later in &path.sets[at + 1..] {
-                if earlier != later {
-                    before
-                        .entry((earlier, later))
-                        .or_insert(path.named.as_str());
-                }
-            }
-        }
-    }
-    // Taken before by way of other sets too: a longer cycle crosses as well.
-    let sets: Vec<&str> = before
-        .keys()
-        .flat_map(|&(a, b)| [a, b])
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    let mut reach: BTreeSet<(&str, &str)> = before.keys().copied().collect();
-    for &via in &sets {
-        for &from in &sets {
-            for &to in &sets {
-                if reach.contains(&(from, via)) && reach.contains(&(via, to)) {
-                    reach.insert((from, to));
-                }
-            }
-        }
-    }
+    let points = Points::of(bound, work_processes);
+    let before = points.before();
     let said = |a: &str, b: &str| {
         before.get(&(a, b)).map_or_else(
             || format!("paths through other sets take '{a}' before '{b}'"),
-            |path| format!("{path} takes '{a}' before '{b}'"),
+            |path| format!("{} takes '{a}' before '{b}'", points.named(*path)),
         )
     };
-    let mut problems = Vec::new();
-    for (at, &first) in sets.iter().enumerate() {
-        for &second in &sets[at + 1..] {
-            if reach.contains(&(first, second)) && reach.contains(&(second, first)) {
-                problems.push(format!(
-                    "the Correlations '{first}' and '{second}' are taken in crossing order: \
-                     {}, and {}, so Messages of equal keys could each wait for the other for \
-                     ever; take '{first}' before '{second}' on both paths",
-                    said(first, second),
-                    said(second, first)
-                ));
-            }
-        }
+    let mut crossed = BTreeSet::new();
+    for mut group in cycles(before.keys().copied()) {
+        group.sort_unstable();
+        crossed.extend(ordered(&group));
     }
-    problems
+    crossed
+        .into_iter()
+        .map(|(first, second)| {
+            format!(
+                "the Correlations '{first}' and '{second}' are taken in crossing order: \
+                 {}, and {}, so Messages of equal keys could each wait for the other for \
+                 ever; take '{first}' before '{second}' on both paths",
+                said(first, second),
+                said(second, first)
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -196,6 +314,41 @@ mod tests {
         path(&mut bound, ("FromA", "PerClient"), ("ToA", "PerOrder"));
         path(&mut bound, ("FromB", "PerClient"), ("ToB", "PerOrder"));
         assert_eq!(crossing(&bound, &[]), [] as [String; 0]);
+    }
+
+    /// Two thousand million paths, whose pairs of sets are eight and whose
+    /// first paths are found by the pairs alone.
+    #[test]
+    fn a_large_configuration_is_checked_by_its_pairs_of_sets_not_its_paths() {
+        let mut bound = Bound::default();
+        for at in 0..2000 {
+            let (from, to) = (format!("From{at}"), format!("To{at}"));
+            let (receive, send) = if at == 1999 { ("D", "A") } else { ("A", "D") };
+            path(&mut bound, (&from, receive), (&to, send));
+        }
+        let processes: Vec<_> = (0..500)
+            .map(|at| {
+                (
+                    format!("Work{at}"),
+                    if at < 250 { "B" } else { "C" }.to_string(),
+                )
+            })
+            .collect();
+        let points = super::Points::of(&bound, &processes);
+        let before = points.before();
+        assert!(before.len() <= 12, "pairs of four sets: {}", before.len());
+        assert_eq!(before[&("A", "C")], (0, 251, 0), "the first path that does");
+        assert_eq!(before[&("D", "A")], (1999, 0, 1999));
+        let refused = crossing(&bound, &processes);
+        assert_eq!(refused.len(), 6, "every two of four sets: {refused:?}");
+        assert!(
+            refused[2].contains(
+                "the Receive Location 'From0' to the Send Port 'To0' takes 'A' before 'D', and \
+                 the Receive Location 'From1999' to the Send Port 'To1999' takes 'D' before 'A'"
+            ),
+            "{}",
+            refused[2]
+        );
     }
 
     #[test]
