@@ -59,9 +59,10 @@ From `module/platform/configure/src/application.rs` (`XmipApplication`) and
   Dead Message saying why. On, the Location or Port streams a Message
   whatever its size, in the node's large lane, and a node refuses to
   start it where a step it configures must hold a Message whole — a
-  Correlation keyed on its content, a Send Location whose transport
-  gathers. Routing reads nothing of a large Message's content: a filter
-  on it declines, saying why (`runtime-model.md` sections 3 and 9;
+  Receive Location whose transport takes a Message whole, a Correlation
+  keyed on its content, a Send Location whose transport gathers. Routing
+  reads nothing of a large Message's content: a filter on it declines,
+  saying why (`runtime-model.md` sections 3 and 9;
   ADR-0018, amendment 2026-12-03; the owner, 2026-12-02: *What if we would
   have a switch, like Allow Large Message. Such a switch would allow large
   messages*).

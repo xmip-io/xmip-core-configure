@@ -432,7 +432,7 @@ receive_threads_per_hardware_thread = 2     # 1 to 64
 receive_idle = "1m"                         # a receive thread's idle time
 receive_poll = "1s"                         # a polled Location's rest after finding nothing
 receive_sweep = "1s"                        # a watched Location's recovery sweep
-receive_backoff = "5s"                      # a polled Location's rest after a failure
+receive_backoff = "5s"                      # a Receive Location's rest after a failure
 receive_drain = "1s"                        # the longest a stopping Location drains
 receive_handshake = "5s"                    # each TLS handshake read, apart from a Location's wait
 receive_turn = "1m"                         # the most one caller's turn on a Receive Location takes
@@ -498,13 +498,15 @@ connect_retransmissions = 1                 # how often an unanswered SYN goes a
   the machine runs, and a thread with nothing to do ends after its idle
   time.
 - **`receive_poll`** and **`receive_backoff`**: how long a Receive
-  Location whose transport is polled — its receive looks and returns at
-  once, a directory listed, a query run (`transport::Waiting`) — rests
-  before it asks again after a receive that found nothing, and after one
-  that failed in a way asking again may mend, each measured from when that
-  receive began; a stop ends the rest at once. A Location whose receive
-  waits for what arrives is asked again at once (`runtime-model.md`
-  section 5, *How a receive runs*).
+  Location rests before it asks its transport again: `receive_poll` after a
+  receive that found nothing, where the transport is polled — its receive
+  looks and returns at once, a directory listed, a query run
+  (`transport::Waiting`); `receive_backoff` after any receive that failed in
+  a way asking again may mend, a broker refusing connections among them.
+  Each is measured from when that receive began; a stop ends the rest at
+  once. A Location whose receive waited for what arrives and found nothing
+  is asked again at once (`runtime-model.md` section 5, *How a receive
+  runs*).
 - **`receive_sweep`**: how long a polled Receive Location whose far end
   tells it of a change — a file Receive Location's drop directory, watched
   by the operating system's change notification (`transport::Notice`) —
