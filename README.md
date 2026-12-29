@@ -236,9 +236,8 @@ and `demote` on send (ADR-0066, amendment 2026-10-27). The standard module,
 `step::problems` refuses, in words, a module or unit not declared offline,
 a module or unit nobody declares, a unit of another capability, settings
 its unit's declaration refuses, an attachment naming nothing, and a unit
-attached at a stage it does not serve; `step::unrun` is what a node refuses
-to start, since running a unit attached to a Port or Location is decided,
-not built.
+attached at a stage it does not serve. A node opens every attached call as
+it starts, and refuses to start where one does not open.
 
 ## Tuning and the test cluster
 

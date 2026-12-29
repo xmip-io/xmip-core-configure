@@ -50,6 +50,9 @@ use crate::ConfiguredLocation;
 #[serde(deny_unknown_fields)]
 pub struct PartyConfiguration {
     pub name: String,
+    /// Whom to ask about it ([`crate::contact`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<String>,
     /// The identities the Party is recognized by or presented as.
     pub identities: Vec<PartyIdentity>,
     /// Endpoints whose credentials are confined to the declared addresses.
@@ -82,6 +85,7 @@ impl PartyConfiguration {
         Self {
             id: Some(mint()),
             name: name.into(),
+            contact: None,
             identities,
             connections: Vec::new(),
         }
@@ -468,6 +472,7 @@ mod tests {
         read.push(PartyConfiguration {
             id: None,
             name: String::new(),
+            contact: None,
             identities: Vec::new(),
             connections: Vec::new(),
         });

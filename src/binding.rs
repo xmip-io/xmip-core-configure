@@ -81,6 +81,8 @@ pub struct BoundLocation {
 pub struct Bound {
     /// The bound Receive Locations this node takes.
     pub receive_locations: Vec<ConfiguredLocation>,
+    /// Whom to ask about each of them, by its name, where its design says.
+    pub receive_contacts: Vec<(String, String)>,
     /// The Receive Ports those Locations are at.
     pub receive_ports: Vec<BoundReceivePort>,
     /// The bound Send Ports this node takes, as the Send Locations they are.
@@ -227,6 +229,7 @@ pub fn bind(
 ) -> Result<Bound, Vec<String>> {
     let mut problems = binding_problems(document);
     problems.extend(crate::party::problems(&document.parties));
+    problems.extend(crate::contact::problems(applications, &document.parties));
     crate::source_party::check_locations(document, &mut problems);
     let node = &document.service.node_name;
     let mut bound = Bound::default();
@@ -304,6 +307,10 @@ pub fn bind(
                 &mut problems,
             );
         }
+        let asked = receive.designs.iter();
+        bound
+            .receive_contacts
+            .extend(asked.filter_map(|one| Some((one.name.clone(), one.contact.clone()?))));
         bound.receive_locations.extend(receive.locations);
         bound.send_locations.extend(send.locations);
         bound.work_processes.extend(processes);

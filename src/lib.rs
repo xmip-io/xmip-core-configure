@@ -30,6 +30,7 @@ pub mod application;
 pub mod binding;
 pub mod cluster;
 pub mod connection;
+pub mod contact;
 pub mod correlation;
 pub mod database;
 pub mod dependency;

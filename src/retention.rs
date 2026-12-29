@@ -9,6 +9,7 @@
 //! audit = "1827d"                          # five years, two leap days
 //! archive = "xmip-core-archive-file"       # the default
 //! location = "archive"                     # <data>/archive by default
+//! secret = "archive"                       # what the archive is presented
 //! ```
 //!
 //! Without a window the audit is kept for as long as the node's Storage is,
@@ -17,11 +18,16 @@
 //! there are is never this crate's: the program that starts a node links
 //! them, and a node naming one it was not built with is refused as it
 //! starts.
+//!
+//! An archive that asks who files into it is presented an identity as a Send
+//! Location's far end is (ADR-0019 clause 3): `secret`, the name of the
+//! archive's own, or `party`, a Party's `send` identities; one of the two.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use xcore::SecretName;
 use xcore::settings::duration;
 
 /// The archive where the configuration names none, by module name.
@@ -44,6 +50,12 @@ pub struct RetentionConfiguration {
     /// Where that archive keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<String>,
+    /// The secret the archive is presented, by its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<String>,
+    /// The Party whose `send` identities the archive is presented.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub party: Option<String>,
 }
 
 /// What `[retention]` asks of a Storage node, every default taken and every
@@ -53,6 +65,17 @@ pub struct Retention {
     pub audit: Duration,
     pub archive: String,
     pub location: PathBuf,
+    /// Whose identity the archive is presented; `None` where nothing is.
+    pub presents: Option<ArchiveIdentity>,
+}
+
+/// Whose identity an archive is presented.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ArchiveIdentity {
+    /// The archive's own secret.
+    Secret(SecretName),
+    /// The `send` identities of the Party so named.
+    Party(String),
 }
 
 impl RetentionConfiguration {
@@ -82,7 +105,19 @@ impl RetentionConfiguration {
                 .location
                 .as_ref()
                 .map_or_else(|| data.join(DEFAULT_LOCATION), |at| base.join(at)),
+            presents: self.presents(),
         })
+    }
+
+    /// Whose identity the archive is presented. A name
+    /// [`RetentionConfiguration::problems`] refuses is nobody's, for no
+    /// node starts on it.
+    fn presents(&self) -> Option<ArchiveIdentity> {
+        if let Some(party) = &self.party {
+            return Some(ArchiveIdentity::Party(party.clone()));
+        }
+        let name = SecretName::new(self.secret.clone()?).ok()?;
+        Some(ArchiveIdentity::Secret(name))
     }
 
     /// What is wrong with the table, one sentence each.
@@ -100,6 +135,15 @@ impl RetentionConfiguration {
                     .to_string(),
             ),
             Some(Ok(_)) | None => {}
+        }
+        if self.secret.is_some() && self.party.is_some() {
+            problems.push(
+                "[retention] names a secret and a party: an archive is presented one of the two"
+                    .to_string(),
+            );
+        }
+        if let Some(Err(why)) = self.secret.clone().map(SecretName::new) {
+            problems.push(format!("[retention] secret: {why}"));
         }
         problems
     }
@@ -131,6 +175,26 @@ mod tests {
         let asked = asked.expect("a window");
         assert_eq!(asked.archive, "x");
         assert_eq!(asked.location, Path::new("/etc/xmip/kept"));
+    }
+
+    #[test]
+    fn an_archive_is_presented_its_own_secret_or_a_party_and_never_both() {
+        let presents = |said: &str| {
+            let said = read(&format!("audit = \"90d\"\n{said}"));
+            assert_eq!(said.problems(), [] as [String; 0]);
+            let asked = said.resolve(Path::new("d"), Path::new("b"));
+            asked.expect("a window").presents
+        };
+        assert_eq!(presents(""), None);
+        let own = SecretName::new("archive").expect("a name");
+        let asked = presents("secret = \"archive\"");
+        assert_eq!(asked, Some(ArchiveIdentity::Secret(own)));
+        let asked = presents("party = \"example\"");
+        assert_eq!(asked, Some(ArchiveIdentity::Party("example".to_string())));
+        for wrong in ["secret = \"a\"\nparty = \"b\"", "secret = \"\""] {
+            let said = read(&format!("audit = \"90d\"\n{wrong}"));
+            assert_eq!(said.problems().len(), 1, "{wrong}");
+        }
     }
 
     #[test]

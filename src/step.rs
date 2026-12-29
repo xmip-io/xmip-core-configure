@@ -44,8 +44,8 @@
 //! a unit attached where its stage does not fit, and a Promotion or a
 //! Debatch on send. A Debatch, `debatch =
 //! "<entry>"`, splits a received Message after Prepare and Message
-//! creation, before the Contract. A node opens supported Application
-//! receive units at startup and refuses unsupported attachments.
+//! creation, before the Contract. A node opens every attached unit as it
+//! starts, and refuses to start where one does not open.
 
 mod problems;
 
@@ -151,7 +151,7 @@ impl ConfiguredLocation {
 }
 
 /// A document's five lists.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Steps<'a> {
     pub lists: [&'a [StepEntry]; 5],
 }
@@ -204,67 +204,4 @@ pub fn unit_of<'m>(
         .iter()
         .find(|module| module.name == entry.module)
         .and_then(|module| module.unit(&entry.unit))
-}
-
-/// What a node starting by `document` and the `applications` it binds would
-/// have to run of a compiled unit, one sentence each: every Port and
-/// Location outside the Application receive path. Receive units are opened
-/// against the linked capabilities of the node that starts each Location.
-#[must_use]
-pub fn unrun(
-    document: &XmipConfigurationDocument,
-    applications: &[XmipApplication],
-) -> Vec<String> {
-    const ATTACHES: &str = "attaches a Preparation Step, Promotion, Demotion, Transformation \
-                            or Debatch outside the supported Application receive path";
-    let bound = document.applications.iter().flat_map(|binding| {
-        let receives = binding
-            .receive_locations
-            .iter()
-            .map(|bound| &bound.location);
-        receives.chain(binding.send_ports.iter().map(|bound| &bound.location))
-    });
-    let own = document
-        .receive_locations
-        .iter()
-        .chain(&document.send_locations);
-    let mut unrun: Vec<String> = own
-        .chain(bound)
-        .filter(|location| !location.attached().is_empty())
-        .map(|location| format!("the Location '{}' {ATTACHES}", location.name))
-        .collect();
-    for application in applications {
-        let of = |kind: &str, name: &str| {
-            format!("the {kind} '{name}' of '{}' {ATTACHES}", application.name)
-        };
-        let sends = application.send_ports.iter();
-        unrun.extend(
-            sends
-                .filter(|port| !port.attached().is_empty())
-                .map(|port| of("Send Port", &port.name)),
-        );
-    }
-    unrun
-}
-
-#[cfg(test)]
-mod tests {
-    use super::unrun;
-    use crate::parse_toml;
-
-    #[test]
-    fn a_node_attaching_a_call_is_refused_until_units_run() {
-        let head = "[service]\nname = \"n\"\ncluster_name = \"c\"\nnode_name = \"d\"\n\n\
-                    [[receive_locations]]\nname = \"drop\"\naddress = \"a\"\n";
-        let plain = parse_toml(head).expect("reads");
-        assert_eq!(unrun(&plain, &[]), [] as [String; 0]);
-
-        let attaching = parse_toml(&format!("{head}transform = \"Enriched\"\n")).expect("reads");
-        let refused = unrun(&attaching, &[]);
-        assert!(refused[0].contains("the Location 'drop'"), "{refused:?}");
-        assert!(
-            refused[0].contains("outside the supported Application receive path"),
-            "{refused:?}"
-        );
-    }
 }

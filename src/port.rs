@@ -59,6 +59,9 @@ use crate::step::Attached;
 /// switch's rules (`large.rs`).
 mod large;
 pub mod receive;
+mod retry;
+
+pub use retry::Retry;
 
 pub use large::{receives_large, takes_large};
 
@@ -137,8 +140,9 @@ pub const ALLOW_LARGE_MESSAGE: &str = "allow_large_message";
 /// editor's hover and a designer show beside the key (`xmip-core-operate`'s
 /// `design::keys`), as [`crate::ConfiguredLocation::MEANINGS`] says a
 /// Location's.
-pub const MEANINGS: [(&str, &str); 3] = [
+pub const MEANINGS: [(&str, &str); 4] = [
     crate::source_party::MEANING,
+    crate::contact::MEANING,
     (
         ALLOW_LARGE_MESSAGE,
         "Whether it takes large Messages, those over the node's ceiling ([tuning] \
@@ -197,6 +201,9 @@ pub enum OnFailure {
 #[serde(deny_unknown_fields)]
 pub struct DesignedReceiveLocation {
     pub name: String,
+    /// Whom to ask about it ([`crate::contact`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<String>,
     /// Display only. Never selects a credential or restricts admission.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from_party: Option<String>,
@@ -234,22 +241,15 @@ pub struct DesignedReceiveLocation {
     pub allow_large_message: bool,
 }
 
-/// `retry`: how often the active Send Location is tried again, and how long
-/// after each failure.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Retry {
-    pub attempts: u32,
-    /// A duration: `250ms`, `5s`, `1m`, `1h`.
-    pub backoff: String,
-}
-
 /// A Send Port as designed, with its policy. The binding gives it the Send
 /// Location it leaves by.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DesignedSendPort {
     pub name: String,
+    /// Whom to ask about it ([`crate::contact`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<String>,
     /// Its Send Locations, by name, tried in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub send_locations: Vec<String>,

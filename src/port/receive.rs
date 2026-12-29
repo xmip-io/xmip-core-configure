@@ -65,7 +65,8 @@ pub(super) fn check(
                 "the {kind} '{name}' of '{application}' names an empty Contract"
             )),
             None if validate.is_some() || !level.settings.is_empty() => problems.push(format!(
-                "the {kind} '{name}' of '{application}' needs a contract for validate or +                 contract_settings"
+                "the {kind} '{name}' of '{application}' needs a contract for validate or \
+                 contract_settings"
             )),
             _ => {}
         }
@@ -74,7 +75,7 @@ pub(super) fn check(
 
 #[cfg(test)]
 mod tests {
-    use crate::{parse_application, parse_toml, step};
+    use crate::parse_application;
 
     const DESIGN: &str = r#"
 name = "Shop"
@@ -106,9 +107,6 @@ transform = "ToOrder"
         assert_eq!(shared.steps.promote, Some("OrderNumber"));
         assert_eq!(shared.steps.demote, Some("WriteParty"));
         assert!(app.receive_levels("unknown").is_none());
-        let doc = parse_toml("[service]\nname='n'\ncluster_name='c'\nnode_name='d'").expect("node");
-        let errors = step::unrun(&doc, &[app]);
-        assert_eq!(errors, [] as [String; 0]);
     }
 
     #[test]

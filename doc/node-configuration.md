@@ -434,7 +434,7 @@ receive_poll = "1s"                         # a polled Location's rest after fin
 receive_sweep = "1s"                        # a watched Location's recovery sweep
 receive_backoff = "5s"                      # a Receive Location's rest after a failure
 receive_drain = "1s"                        # the longest a stopping Location drains
-receive_handshake = "5s"                    # each TLS handshake read, apart from a Location's wait
+receive_handshake = "5s"                    # a TLS handshake in all, apart from a Location's wait
 receive_turn = "1m"                         # the most one caller's turn on a Receive Location takes
 node_receive_threads_per_hardware_thread = 4 # 1 to 256
 receive_chunks_per_thread = 8               # 1 to 4096
@@ -519,8 +519,9 @@ connect_retransmissions = 1                 # how often an unanswered SYN goes a
   raw TCP, a datagram — goes on taking what is already queued for it; it
   stops sooner at the first receive that finds nothing (`runtime-model.md`
   section 5, *A stop drains what the far end already let go of*).
-- **`receive_handshake`**: the most each read of a TLS handshake a Receive
-  Location terminates waits on the client (`tls = true`). It is the
+- **`receive_handshake`**: the most a TLS handshake a Receive Location
+  terminates takes in all (`tls = true`, or an address that asks for TLS),
+  however its bytes come. It is the
   guard's, apart from the Location's own `timeout`, which bounds the
   content and is put back before a byte of it is read, so a Location's
   wait is never raised for a slow handshake (ADR-0033, amendment
@@ -1093,8 +1094,10 @@ transport = "claimed"
   or declares as another capability, a stage that is none or listed twice,
   settings the unit's declaration refuses, an attachment naming no call, a
   unit attached at a stage it does not serve, a Promotion or a Debatch on
-  send and a Demotion on receive. Running a unit is [decided, not built](../../../../doc/architecture/estate-map.md#artifact-steps):
-  a node refuses to start a Port or Location that attaches one.
+  send. A node opens every attached call as it starts and refuses to start
+  where one does not open: a unit no opened module holds, a chain whose
+  formats do not fit, or, on a Port or Location that takes large Messages,
+  any call but a Debatch by a delimiter and what follows it.
 - **A path's namespaces**: Promote and Demote, the standard module's
   units, read a value through a `language`, an `expression` and, beside
   them, a `namespaces` table binding each prefix the expression uses to its
@@ -1132,6 +1135,7 @@ id         = "<a UUIDv7, minted once with the Party>"
 name       = "<party>"
 identities = [
   { mechanism = "mutual-tls", purpose = "receive", value = "CN=<party>.example" },
+  { mechanism = "username", purpose = "receive", value = "<party>", secret = "<party>-password" },
   { mechanism = "ssh-key", purpose = "send", value = "xmip", secret = "<party>-sftp" },
 ]
 
@@ -1151,9 +1155,17 @@ mechanism and its purpose** (the owner, 2026-10-19; ADR-0019 clause 4): the
 mechanism that verifies it, by the name it declares, and whether it is for
 `receive` — matched against what arrives — or `send` — what Xmip presents,
 naming the `secret` it presents by name, never the secret itself. A `send`
-identity without a secret, a `receive` one with one, and a mechanism that
+identity without a secret, and a mechanism that
 neither the node's authenticators nor Xmip declare are refused in words as
 the node starts (ADR-0019, amendment 2026-11-06).
+
+**A Party, a designed Receive Location and a designed Send Port may each name
+whom to ask about it**, `contact = "erp-support@party-x.example"`: a person or
+a group, by a name, an e-mail address or a directory's entry. The health of a
+Receive Location, a Send Port and its Send Locations says it on every surface,
+its Party's where it names none itself. It grants nothing. One that is empty,
+has a space around it or a control character in it, or is longer than 254
+characters is refused in words as the node starts.
 
 An identity presented by any other mechanism is refused at authentication,
 and never tried against the rest. A verified identity resolves to the Party
@@ -1166,7 +1178,14 @@ a drop folder or a raw socket, accepts `circumstance`: the circumstance is
 the transport identity, implied by where the Stream came from, and every
 build of `xmip-service` verifies it (ADR-0019 clause 7; the owner,
 2026-10-19). A circumstance is claimed, never proven: nothing stands behind
-a folder. **`transport` and `message` are the weakest verdict the Location
+a folder. One receiving over plain TCP, MLLP or UDP accepts `ip`, the address
+its sender connected from, `claimed` too, since anyone may write one. One
+taking a user and password, in an HTTP `Authorization: Basic` header say,
+accepts `username`, and one taking an API key `api-key`: each is proven by the
+secret the Party's `receive` identity names,
+`{ mechanism = "username", purpose = "receive", value = "party-x", secret = "party-x.password" }`,
+a `password` secret read as each Stream arrives, so one changed counts at
+once. **`transport` and `message` are the weakest verdict the Location
 takes on each layer** — `proven`, `vouched` or `claimed` — and `proven`
 where absent (ADR-0019, amendment 2026-10-31), so a drop folder writes
 `transport = "claimed"` and a Location taking an X12 interchange's sender
