@@ -354,6 +354,7 @@ pub fn bind(
 
     once_on_the_node(document, &bound, &mut problems);
     problems.extend(crate::presenting::problems(document, &bound));
+    problems.extend(crate::encoding::problems(&bound));
 
     if problems.is_empty() {
         Ok(bound)

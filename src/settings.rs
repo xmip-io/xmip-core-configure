@@ -128,6 +128,7 @@ pub fn location_problems(
     if let Some(Err(refused)) = location.secret_name() {
         problems.push(refused);
     }
+    problems.extend(location.text_encoding().err());
     if let Some(settings) = declared.get(location.scheme().as_str())
         && let Err(refused) = settings.read(side, &location.settings.given())
     {

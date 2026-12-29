@@ -80,6 +80,11 @@ From `module/platform/configure/src/`:
   then Xmip's own certificate (`presenting.rs`; ADR-0019 clause 3,
   amendment 2026-12-03). `settings`, `contract` and `contract_settings`, optional, are
   what the Location gives its technologies: *A Location's settings* below.
+  `encoding`, optional, names the encoding its text is in on the wire, such
+  as `ISO-8859-1`: a Receive Location that gives none reads it from the text
+  or its transport, and a Send Location that gives none takes its Send Port's,
+  then its Send Port Group's, then the one the Message arrived in (ADR-0038,
+  amendment 2026-12-29).
   `accept`, a Receive Location's alone, is the closed set it authenticates:
   *What a Receive Location accepts* below.
 - **`ApplicationBinding`** — `[[applications]]`, a Xmip Application the node
@@ -1291,7 +1296,7 @@ chooses.
 
 A bound Location has a Location's own shape (`ConfiguredLocation`: `name`,
 `start`, `address` and the optional `secret`, `party`, `contract`,
-`settings`, `contract_settings`, `accept`, `correlation` and the
+`settings`, `contract_settings`, `encoding`, `accept`, `correlation` and the
 attachments `prepare`, `transform`, `promote`, `demote` and `debatch`) and
 one more key, `node`. The binding is the same on every node of the
 cluster; each node takes what names it. From `module/platform/configure/src/binding.rs`:

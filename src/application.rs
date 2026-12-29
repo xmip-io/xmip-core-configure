@@ -117,6 +117,11 @@ pub struct SendPortGroup {
     /// ([`crate::presenting`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub party: Option<String>,
+    /// The encoding text leaves in where the Send Location and the
+    /// Send Port name none
+    /// ([`crate::encoding`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<String>,
 }
 
 impl XmipApplication {

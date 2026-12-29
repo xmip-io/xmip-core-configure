@@ -36,6 +36,7 @@ pub mod database;
 pub mod dependency;
 pub mod directory;
 pub mod document;
+pub mod encoding;
 pub mod entry;
 pub mod execution;
 pub mod external_peer;
@@ -306,6 +307,10 @@ pub struct ConfiguredLocation {
     pub contract: Option<String>,
     #[serde(default, skip_serializing_if = "LocationSettings::is_empty")]
     pub settings: LocationSettings,
+    /// The encoding its text is in on the wire, by name: read through
+    /// [`ConfiguredLocation::text_encoding`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<String>,
     #[serde(default, skip_serializing_if = "LocationSettings::is_empty")]
     pub contract_settings: LocationSettings,
     #[serde(default, skip_serializing_if = "Accept::is_empty")]
@@ -336,7 +341,7 @@ pub struct ConfiguredLocation {
 impl ConfiguredLocation {
     /// What a Location's keys mean, in the words an editor's hover and a
     /// designer show beside the key (`xmip-core-operate`'s `design::keys`).
-    pub const MEANINGS: [(&'static str, &'static str); 6] = [
+    pub const MEANINGS: [(&'static str, &'static str); 7] = [
         source_party::MEANING,
         (ReceiveLimits::KEY, ReceiveLimits::MEANING),
         (
@@ -352,6 +357,7 @@ impl ConfiguredLocation {
              presents it, whatever its Send Port or Send Port Group names.",
         ),
         (presenting::PARTY, presenting::LOCATION_PARTY),
+        (encoding::ENCODING, encoding::LOCATION_ENCODING),
         (
             "external_peer",
             "The external machine and associated Parties from the environment, \

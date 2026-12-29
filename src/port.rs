@@ -58,12 +58,14 @@ use crate::step::Attached;
 /// Which destination and which Receive Location take large Messages, the
 /// switch's rules (`large.rs`).
 mod large;
+mod problems;
 pub mod receive;
 mod retry;
 
 pub use retry::Retry;
 
 pub use large::{receives_large, takes_large};
+pub(crate) use problems::{receive_problems, send_problems};
 
 /// A Receive Port as designed: its name, what it attaches
 /// ([`crate::step`]) and the Correlation it names.
@@ -140,7 +142,7 @@ pub const ALLOW_LARGE_MESSAGE: &str = "allow_large_message";
 /// editor's hover and a designer show beside the key (`xmip-core-operate`'s
 /// `design::keys`), as [`crate::ConfiguredLocation::MEANINGS`] says a
 /// Location's.
-pub const MEANINGS: [(&str, &str); 4] = [
+pub const MEANINGS: [(&str, &str); 5] = [
     crate::source_party::MEANING,
     crate::contact::MEANING,
     (
@@ -159,6 +161,7 @@ pub const MEANINGS: [(&str, &str); 4] = [
          does.",
     ),
     (crate::presenting::PARTY, crate::presenting::PORT_PARTY),
+    (crate::encoding::ENCODING, crate::encoding::PORT_ENCODING),
 ];
 
 /// How far Xmip interprets the content (`runtime-model.md` section 7).
@@ -281,6 +284,10 @@ pub struct DesignedSendPort {
     /// present where they name none ([`crate::presenting`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub party: Option<String>,
+    /// The encoding text leaves in where its Send Location names none
+    /// ([`crate::encoding`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<String>,
 }
 
 impl DesignedSendPort {
@@ -322,78 +329,6 @@ attaching!(
     DesignedReceiveLocation,
     DesignedSendPort
 );
-
-/// What is wrong with the Receive Locations of `application` at its
-/// `receive_ports`, one sentence each.
-pub(crate) fn receive_problems(
-    application: &str,
-    receive_ports: &[DesignedReceivePort],
-    locations: &[DesignedReceiveLocation],
-    problems: &mut Vec<String>,
-) {
-    receive::check(application, receive_ports, locations, problems);
-    for location in locations {
-        let name = &location.name;
-        match &location.receive_port {
-            None => problems.push(format!(
-                "the Receive Location '{name}' of '{application}' names no receive_port"
-            )),
-            Some(port) => match receive_ports.iter().find(|declared| &declared.name == port) {
-                None => problems.push(format!(
-                    "the Receive Location '{name}' of '{application}' names the Receive Port \
-                     '{port}', which the Application does not declare"
-                )),
-                Some(declared) if location.allow_large_message && !declared.allow_large_message => {
-                    problems.push(format!(
-                        "the Receive Location '{name}' of '{application}' takes large Messages \
-                         and its Receive Port '{port}' does not; set {ALLOW_LARGE_MESSAGE} on \
-                         both, or on neither"
-                    ));
-                }
-                Some(_) => {}
-            },
-        }
-        if location.depth.is_none() {
-            problems.push(format!(
-                "the Receive Location '{name}' of '{application}' states no depth \
-                 (transfer, light or context)"
-            ));
-        }
-    }
-}
-
-/// What is wrong with the policy of each of `application`'s Send Ports.
-pub(crate) fn send_problems(
-    application: &str,
-    ports: &[DesignedSendPort],
-    problems: &mut Vec<String>,
-) {
-    for port in ports {
-        let name = &port.name;
-        if let Some(retry) = &port.retry {
-            if retry.attempts == 0 {
-                problems.push(format!(
-                    "the Send Port '{name}' of '{application}' retries 0 attempts; leave retry \
-                     out to try once"
-                ));
-            }
-            if let Err(error) = xcore::settings::duration(&retry.backoff) {
-                problems.push(format!(
-                    "the retry backoff of the Send Port '{name}' of '{application}': {error}"
-                ));
-            }
-        }
-        let mut seen = std::collections::BTreeSet::new();
-        for location in &port.send_locations {
-            if location.trim().is_empty() || !seen.insert(location.as_str()) {
-                problems.push(format!(
-                    "the Send Port '{name}' of '{application}' names the Send Location \
-                     '{location}' empty or twice"
-                ));
-            }
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {

@@ -63,6 +63,12 @@ Location, Send Port or Send Location starts unless its `start` says
 Process's `required_modules` and `extensions` default to empty (ADR-0031,
 amendment 2026-09-24).
 
+A Location's `encoding` names the encoding its text is in on the wire, by a
+name `codec::encoding` knows; another is refused. A Send Port and a Send Port
+Group may name one too, for the Send Locations that name none, and
+`encoding::leaves_in` is the one rule that says which a Message leaves in
+(ADR-0038, amendment 2026-12-29).
+
 A Location's `settings` and `contract_settings` tables are held to the
 declaration their technology makes of them (`location_problems`, ADR-0064
 amendment 2026-09-26): unknown, other-side, wrong-kind and missing required
