@@ -5,7 +5,7 @@
 use toml::{Table, Value};
 
 use super::read;
-use super::sliced::sliced;
+use super::sliced::Cluster;
 
 /// The cluster's name its file `cluster` declares: its `[service]
 /// cluster_name`, or, where it declares none, its `[service] short_name`
@@ -17,14 +17,18 @@ use super::sliced::sliced;
 /// # Errors
 /// When the text is not TOML, or its short name is no [`crate::ShortName`].
 pub fn cluster_name(cluster: &str) -> Result<Option<String>, String> {
-    let table = read(cluster)?;
+    name_in(&read(cluster)?)
+}
+
+/// [`cluster_name`], of a file already read.
+pub(super) fn name_in(table: &Table) -> Result<Option<String>, String> {
     let written = table
         .get("service")
         .and_then(|service| service.get("cluster_name"))
         .and_then(Value::as_str);
     match written {
         Some(name) => Ok(Some(name.to_string())),
-        None => Ok(crate::service::short_name(cluster)?.map(String::from)),
+        None => Ok(crate::service::short_name_in(table)?.map(String::from)),
     }
 }
 
@@ -43,26 +47,7 @@ pub fn slice_named(cluster: &str, node: &str, name: &str) -> Result<String, Stri
     if name.trim().is_empty() {
         return Err("the environment names no cluster for cluster.xmip".to_string());
     }
-    if let Some(declared) = cluster_name(cluster)?.filter(|declared| declared != name) {
-        return Err(format!(
-            "cluster.xmip names the cluster '{declared}', and its environment names '{name}'"
-        ));
-    }
-    let mut table = read(cluster)?;
-    let Value::Table(service) = table
-        .entry("service")
-        .or_insert_with(|| Value::Table(Table::new()))
-    else {
-        return Err("[service] is not a table".to_string());
-    };
-    service
-        .entry("cluster_name")
-        .or_insert_with(|| Value::String(name.to_string()));
-    service
-        .entry("name")
-        .or_insert_with(|| Value::String(format!("xmip-{node}")));
-    let named = toml::to_string(&table).map_err(|error| error.to_string())?;
-    sliced(&named, node)
+    Cluster::read(cluster)?.named(name)?.cut(node)
 }
 
 #[cfg(test)]

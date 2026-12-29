@@ -4,7 +4,8 @@
 use node::NodeRole;
 use toml::{Table, Value};
 
-use super::{ENVIRONMENT, NODES, cluster_name, declared, nodes, observed, slice_named};
+use super::named::name_in;
+use super::{ENVIRONMENT, NODES, declared, observed};
 use crate::document::read;
 use crate::section::SECTIONS;
 
@@ -22,123 +23,185 @@ use crate::section::SECTIONS;
 /// than its key, either lists `nodes`, or two `[[xmip_applications]]` are of
 /// one name.
 pub fn slice(cluster: &str, node: &str) -> Result<String, String> {
-    match cluster_name(cluster)? {
-        Some(name) => slice_named(cluster, node, &name),
-        None => sliced(cluster, node),
+    Cluster::read(cluster)?.under_its_name()?.cut(node)
+}
+
+/// A cluster's file read once, for every node a slice is cut for.
+pub(super) struct Cluster {
+    table: Table,
+    declared: Vec<(String, Table)>,
+    /// The cluster's name, where it is known.
+    name: Option<String>,
+}
+
+impl Cluster {
+    /// # Errors
+    /// The text is not TOML, or `[nodes]` is not a table of tables.
+    pub(super) fn read(text: &str) -> Result<Self, String> {
+        let table = read(text)?;
+        let declared = declared(text, &table)?;
+        Ok(Self {
+            table,
+            declared,
+            name: None,
+        })
+    }
+
+    /// As the cluster the file names, where it names one.
+    fn under_its_name(self) -> Result<Self, String> {
+        match name_in(&self.table)? {
+            Some(name) => self.named(&name),
+            None => Ok(self),
+        }
+    }
+
+    /// As the cluster `name`, which a file naming another refuses.
+    pub(super) fn named(mut self, name: &str) -> Result<Self, String> {
+        if name.trim().is_empty() {
+            return Err("the environment names no cluster for cluster.xmip".to_string());
+        }
+        if let Some(declared) = name_in(&self.table)?.filter(|declared| declared != name) {
+            return Err(format!(
+                "cluster.xmip names the cluster '{declared}', and its environment names '{name}'"
+            ));
+        }
+        self.name = Some(name.to_string());
+        Ok(self)
+    }
+
+    /// The document of `node`.
+    pub(super) fn cut(&self, node: &str) -> Result<String, String> {
+        let mut table = self.table.clone();
+        if let Some(name) = &self.name {
+            name_service(&mut table, name, node)?;
+        }
+        let declared = &self.declared;
+        let gathering = crate::observers::gathering(declared);
+        let Some((_, own)) = declared.iter().find(|(name, _)| name == node) else {
+            // Said in the file's own tables, as every problem this crate finds
+            // in a document is: no node is located yet.
+            let tables: Vec<String> = declared
+                .iter()
+                .map(|(name, _)| format!("[nodes.{name}]"))
+                .collect();
+            return Err(format!(
+                "cluster.xmip has no [nodes.{node}]; it has {}",
+                if tables.is_empty() {
+                    "none".to_owned()
+                } else {
+                    tables.join(", ")
+                }
+            ));
+        };
+        // Said of the cluster's whole file: a slice keeps only what its node binds.
+        if let Some(Value::Array(sections)) = table.get(SECTIONS) {
+            let twice = crate::section::repeated(sections.iter().filter_map(name));
+            if !twice.is_empty() {
+                return Err(twice.join("\n"));
+            }
+        }
+        let mut own = own.clone();
+        own.remove(crate::execution::PRIORITY);
+        let priorities = crate::execution::priorities(declared)?;
+        table.remove(NODES);
+        if let Some(named) = node_name(&table) {
+            return Err(format!(
+                "the cluster's [service] names the node_name '{named}'; a node's name is its key \
+             under [nodes]"
+            ));
+        }
+        if let Some(named) = node_name(&own).filter(|named| *named != node) {
+            return Err(format!(
+                "[nodes.{node}.service] names the node_name '{named}'; a node's name is its key \
+             under [nodes], '{node}'"
+            ));
+        }
+        if [&table, &own].into_iter().any(lists_nodes) {
+            return Err(
+                "a [service] of cluster.xmip lists nodes; every node's slice lists the cluster's \
+             nodes, its [nodes], and none is listed by hand"
+                    .to_string(),
+            );
+        }
+        if let Some(Value::Table(service)) = own.get_mut("service") {
+            service.remove("node_name");
+        }
+        merge(&mut table, own);
+        // The witness arbitrates locally and never joins the replication set.
+        if table
+            .get("roles")
+            .and_then(Value::as_str)
+            .is_some_and(|roles| {
+                NodeRole::declared(roles).is_ok_and(|list| list == [NodeRole::Witness])
+            })
+            && let Some(storage) = table.get_mut("storage").and_then(Value::as_table_mut)
+        {
+            storage.remove("database");
+            storage.remove("nodes");
+            storage.remove("witness");
+            for domain in ["runtime", "administration", "audit"] {
+                table.remove(domain);
+            }
+        }
+        if table.contains_key("execution_priorities") {
+            return Err("Set execution_priority on each node, not execution_priorities".into());
+        }
+        if !priorities.is_empty() {
+            table.insert(
+                "execution_priorities".into(),
+                Value::try_from(priorities).map_err(|e| e.to_string())?,
+            );
+        }
+        table.remove(ENVIRONMENT);
+        observed::insert(&mut table);
+        bound_sections(&mut table);
+        crate::observers::listed(&mut table, "observers", &gathering)?;
+        if let Some(operate) = table.get_mut("operate").and_then(Value::as_table_mut) {
+            operate.remove("monitoring");
+            if !gathering.is_empty() {
+                let peers = gathering.into_iter().map(Value::String).collect();
+                operate.insert("monitoring".into(), Value::Array(peers));
+            }
+        }
+        match table
+            .entry("service")
+            .or_insert_with(|| Value::Table(Table::new()))
+        {
+            Value::Table(service) => {
+                service.insert("node_name".to_string(), Value::String(node.to_string()));
+                let every = declared
+                    .iter()
+                    .map(|(name, _)| Value::String(name.clone()))
+                    .collect();
+                service.insert(NODES.to_string(), Value::Array(every));
+            }
+            _ => return Err("[service] is not a table".to_string()),
+        }
+        let written = toml::to_string(&table).map_err(|error| error.to_string())?;
+        Ok(format!(
+            "# The node {node}'s configuration, sliced from its cluster's cluster.xmip.\n\
+         # Edit the cluster's file; this one is written again as the node is deployed.\n\n\
+         {written}"
+        ))
     }
 }
 
-/// [`slice`], the cluster's `[service]` as the file writes it.
-pub(super) fn sliced(cluster: &str, node: &str) -> Result<String, String> {
-    let mut table = read(cluster)?;
-    let declared = declared(cluster, &table)?;
-    let gathering = crate::observers::gathering(&declared);
-    let Some((_, own)) = declared.iter().find(|(name, _)| name == node) else {
-        // Said in the file's own tables, as every problem this crate finds
-        // in a document is: no node is located yet.
-        let tables: Vec<String> = declared
-            .iter()
-            .map(|(name, _)| format!("[nodes.{name}]"))
-            .collect();
-        return Err(format!(
-            "cluster.xmip has no [nodes.{node}]; it has {}",
-            if tables.is_empty() {
-                "none".to_owned()
-            } else {
-                tables.join(", ")
-            }
-        ));
-    };
-    // Said of the cluster's whole file: a slice keeps only what its node binds.
-    if let Some(Value::Array(sections)) = table.get(SECTIONS) {
-        let twice = crate::section::repeated(sections.iter().filter_map(name));
-        if !twice.is_empty() {
-            return Err(twice.join("\n"));
-        }
-    }
-    let mut own = own.clone();
-    own.remove(crate::execution::PRIORITY);
-    let priorities = crate::execution::priorities(&declared)?;
-    table.remove(NODES);
-    if let Some(named) = node_name(&table) {
-        return Err(format!(
-            "the cluster's [service] names the node_name '{named}'; a node's name is its key \
-             under [nodes]"
-        ));
-    }
-    if let Some(named) = node_name(&own).filter(|named| *named != node) {
-        return Err(format!(
-            "[nodes.{node}.service] names the node_name '{named}'; a node's name is its key \
-             under [nodes], '{node}'"
-        ));
-    }
-    if [&table, &own].into_iter().any(lists_nodes) {
-        return Err(
-            "a [service] of cluster.xmip lists nodes; every node's slice lists the cluster's \
-             nodes, its [nodes], and none is listed by hand"
-                .to_string(),
-        );
-    }
-    if let Some(Value::Table(service)) = own.get_mut("service") {
-        service.remove("node_name");
-    }
-    merge(&mut table, own);
-    // The witness arbitrates locally and never joins the replication set.
-    if table
-        .get("roles")
-        .and_then(Value::as_str)
-        .is_some_and(|roles| {
-            NodeRole::declared(roles).is_ok_and(|list| list == [NodeRole::Witness])
-        })
-        && let Some(storage) = table.get_mut("storage").and_then(Value::as_table_mut)
-    {
-        storage.remove("database");
-        storage.remove("nodes");
-        storage.remove("witness");
-        for domain in ["runtime", "administration", "audit"] {
-            table.remove(domain);
-        }
-    }
-    if table.contains_key("execution_priorities") {
-        return Err("Set execution_priority on each node, not execution_priorities".into());
-    }
-    if !priorities.is_empty() {
-        table.insert(
-            "execution_priorities".into(),
-            Value::try_from(priorities).map_err(|e| e.to_string())?,
-        );
-    }
-    table.remove(ENVIRONMENT);
-    observed::insert(&mut table);
-    bound_sections(&mut table);
-    crate::observers::listed(&mut table, "observers", &gathering)?;
-    if let Some(operate) = table.get_mut("operate").and_then(Value::as_table_mut) {
-        operate.remove("monitoring");
-        if !gathering.is_empty() {
-            let peers = gathering.into_iter().map(Value::String).collect();
-            operate.insert("monitoring".into(), Value::Array(peers));
-        }
-    }
-    match table
+/// Give the slice of `node` the cluster's name, and its service one where
+/// nothing names it.
+fn name_service(table: &mut Table, name: &str, node: &str) -> Result<(), String> {
+    let Value::Table(service) = table
         .entry("service")
         .or_insert_with(|| Value::Table(Table::new()))
-    {
-        Value::Table(service) => {
-            service.insert("node_name".to_string(), Value::String(node.to_string()));
-            let every = declared
-                .iter()
-                .map(|(name, _)| Value::String(name.clone()))
-                .collect();
-            service.insert(NODES.to_string(), Value::Array(every));
-        }
-        _ => return Err("[service] is not a table".to_string()),
-    }
-    let written = toml::to_string(&table).map_err(|error| error.to_string())?;
-    Ok(format!(
-        "# The node {node}'s configuration, sliced from its cluster's cluster.xmip.\n\
-         # Edit the cluster's file; this one is written again as the node is deployed.\n\n\
-         {written}"
-    ))
+    else {
+        return Err("[service] is not a table".to_string());
+    };
+    service
+        .entry("cluster_name")
+        .or_insert_with(|| Value::String(name.to_string()));
+    service
+        .entry("name")
+        .or_insert_with(|| Value::String(format!("xmip-{node}")));
+    Ok(())
 }
 
 /// Every node's document the cluster's file declares, by name: what a
@@ -147,10 +210,9 @@ pub(super) fn sliced(cluster: &str, node: &str) -> Result<String, String> {
 /// # Errors
 /// As [`slice()`], for the first node that does not slice.
 pub fn slices(cluster: &str) -> Result<Vec<(String, String)>, String> {
-    nodes(cluster)?
-        .into_iter()
-        .map(|node| slice(cluster, &node).map(|document| (node, document)))
-        .collect()
+    let cluster = Cluster::read(cluster)?.under_its_name()?;
+    let cut = |(node, _): &(String, Table)| Ok((node.clone(), cluster.cut(node)?));
+    cluster.declared.iter().map(cut).collect()
 }
 
 /// A node is given the Xmip Applications its bindings name and no other

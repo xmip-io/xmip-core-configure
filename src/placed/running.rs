@@ -12,7 +12,7 @@ use serde::Deserialize;
 use crate::binding::{ApplicationBinding, BoundLocation};
 use crate::{ConfiguredLocation, XmipApplication, cluster, section};
 
-use super::refused::Refused;
+use super::refused::{self, Refused, Untaken};
 use super::{Placed, Placement, placing};
 
 /// One piece of work on one node.
@@ -105,6 +105,67 @@ pub fn runs(cluster: &str) -> Result<Runs, String> {
         refused,
         bound: false,
     })
+}
+
+/// The work `runs` has on a node its binding names that does not satisfy
+/// what the work requires, as the placement would refuse it there: it runs
+/// where it is bound, on a node declared for something else. Empty where no
+/// binding names a node, since the placement gives work to none of those.
+///
+/// # Errors
+/// As [`runs`].
+pub fn unfit(cluster: &str, runs: &Runs) -> Result<Refused, String> {
+    let mut found = Vec::new();
+    if !runs.bound {
+        return Ok(found);
+    }
+    let nodes = cluster::capabilities(cluster)?;
+    let designs = section::applications(cluster)?;
+    for Placement {
+        placed,
+        application,
+        name,
+        node,
+        ..
+    } in runs.running.iter().map(|one| &one.placement)
+    {
+        let design = designs.iter().find(|one| one.name == *application);
+        let node = nodes.iter().find(|(known, _)| known == node);
+        let (Some(design), Some(node)) = (design, node) else {
+            continue;
+        };
+        let requires = match placed {
+            Placed::Receive => {
+                let mut every = design.receive_locations.iter();
+                every.find(|one| one.name == *name).map(|one| &one.requires)
+            }
+            Placed::Send => {
+                let mut every = design.send_ports.iter();
+                every.find(|one| one.name == *name).map(|one| &one.requires)
+            }
+            Placed::Process => {
+                let mut every = design.work_processes.iter();
+                every.find(|one| one.name == *name).map(|one| &one.requires)
+            }
+        };
+        let Some(requires) = requires else { continue };
+        let refused = design
+            .requirement(*placed, name, requires)
+            .and_then(|requirement| {
+                xcluster::every(requirement, std::slice::from_ref(node))
+                    .map(|_| ())
+                    .map_err(|unplaced| unplaced.to_string())
+            });
+        if let Err(sentence) = refused {
+            let work = Untaken {
+                placed: *placed,
+                application: application.clone(),
+                name: name.clone(),
+            };
+            refused::refuse(&mut found, sentence, work);
+        }
+    }
+    Ok(found)
 }
 
 /// What one binding binds: its Receive Locations, each with the Receive
@@ -211,6 +272,15 @@ mod tests {
         let bound = runs.running[0].bound.as_ref().expect("bound");
         assert_eq!(bound.secret.as_deref(), Some("drop"));
         assert_eq!(runs.running[0].placement.port.as_deref(), Some("In"));
+
+        assert_eq!(unfit(&text, &runs).expect("reads"), Vec::new());
+
+        let elsewhere = text.replace("roles = \"work-processing\"", "roles = \"sending\"");
+        let runs = super::runs(&elsewhere).expect("reads");
+        let refused = unfit(&elsewhere, &runs).expect("reads");
+        assert_eq!(refused.len(), 1, "{refused:?}");
+        assert!(refused[0].0.contains(&two), "{refused:?}");
+        assert_eq!(refused[0].1[0].name, "Confirm");
 
         let unplaced = format!("[nodes.{one}]\nroles = \"receiving\"\n{design}");
         let runs = super::runs(&unplaced).expect("reads");

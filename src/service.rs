@@ -181,7 +181,11 @@ impl fmt::Display for ShortName {
 /// # Errors
 /// When the text is not TOML, or its short name is no [`ShortName`].
 pub fn short_name(text: &str) -> Result<Option<ShortName>, String> {
-    let table = crate::document::read(text)?;
+    short_name_in(&crate::document::read(text)?)
+}
+
+/// [`short_name`], of a document already read.
+pub(crate) fn short_name_in(table: &toml::Table) -> Result<Option<ShortName>, String> {
     match table
         .get("service")
         .and_then(|service| service.get("short_name"))
