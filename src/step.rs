@@ -32,7 +32,7 @@
 //! the Location's (`runtime-model.md` section 20). A unit lists the stages
 //! it serves, `receive`, `process` and `send`, and is handed the one it is
 //! called at: it is attached on receive only where it serves `receive`, on
-//! send only where it serves `send`, and called from a Xmip Work Process,
+//! send only where it serves `send`, and called from a Work Process,
 //! whose `module` and `unit` name its flow, only where it serves `process`.
 //! A prepare unit at each is a Receive, Process or Send Preparation; a
 //! Transformation is never a Preparation (the owner, 2026-10-22).
