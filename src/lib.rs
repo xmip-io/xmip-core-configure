@@ -43,6 +43,7 @@ pub mod external_peer;
 #[cfg(any(test, feature = "test-support"))]
 #[expect(clippy::panic, reason = "a fixture fails the test it cannot serve")]
 pub mod fixture;
+pub mod listening;
 pub mod modules;
 pub mod observers;
 pub mod operate;
