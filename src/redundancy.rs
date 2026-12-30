@@ -49,12 +49,8 @@ impl Storage {
     /// The configured host, before deployment translates it to an address.
     #[must_use]
     pub fn witness_host(&self) -> Option<&str> {
-        self.witness
-            .as_ref()?
-            .address
-            .as_str()
-            .rsplit_once(':')
-            .map(|(host, _)| host)
+        let witness = self.witness.as_ref()?;
+        Some(net::authority::host_of(witness.address.as_str()))
     }
 }
 

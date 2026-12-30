@@ -325,6 +325,7 @@ macro_rules! attaching {
 }
 
 attaching!(
+    crate::ConfiguredLocation,
     DesignedReceivePort,
     DesignedReceiveLocation,
     DesignedSendPort

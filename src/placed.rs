@@ -319,16 +319,11 @@ pub fn far_end_secret(placement: &Placement) -> String {
 
 /// `host` with [`FAR_END_PORT`] where it names no port of its own.
 fn with_port(host: &str) -> String {
-    let named = host
-        .rsplit_once(':')
-        .is_some_and(|(before, port)| !before.ends_with(':') && port.parse::<u16>().is_ok());
-    if named {
-        host.to_string()
-    } else if host.contains(':') {
-        format!("[{host}]:{FAR_END_PORT}")
-    } else {
-        format!("{host}:{FAR_END_PORT}")
+    // An IPv6 address out of brackets, its colons no port's.
+    if host.parse::<std::net::Ipv6Addr>().is_ok() {
+        return format!("[{host}]:{FAR_END_PORT}");
     }
+    net::authority::with_default_port(host, FAR_END_PORT)
 }
 
 /// `cluster` with every Application it designs placed over `present` and
@@ -697,6 +692,7 @@ filter = "MessageType = 'Invoice'"
         }
         assert_eq!(with_port("ca:9000"), "ca:9000");
         assert_eq!(with_port("::1"), "[::1]:7422");
+        assert_eq!(with_port("2001:db8::a:1"), "[2001:db8::a:1]:7422");
     }
 
     /// A folder, a far end user and a secret are a Location's name folded,

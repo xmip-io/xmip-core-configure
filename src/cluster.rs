@@ -174,9 +174,7 @@ pub fn storage_places(cluster: &str) -> Result<Vec<(String, u32)>, String> {
         let Value::String(address) = entry else {
             return Err("[storage] nodes is a list of host:port".to_string());
         };
-        let host = address
-            .rsplit_once(':')
-            .map_or(address.as_str(), |(host, _)| host);
+        let host = net::authority::host_of(address);
         if declared.iter().any(|(node, _)| node == host) {
             let place = u32::try_from(place).unwrap_or(u32::MAX);
             places.push((host.to_string(), place));

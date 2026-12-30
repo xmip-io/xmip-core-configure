@@ -55,7 +55,7 @@ use serde::{Deserialize, Serialize};
 pub use problems::problems;
 
 use crate::modules::ModuleConfiguration;
-use crate::{ConfiguredLocation, LocationSettings, XmipApplication, XmipConfigurationDocument};
+use crate::{LocationSettings, XmipApplication, XmipConfigurationDocument};
 
 /// One call to a compiled unit: a Preparation Step, a Promotion, a
 /// Demotion or a Transformation, by the list it is in.
@@ -133,20 +133,6 @@ impl Attached<'_> {
             named.extend(name.map(|name| (list, name)));
         }
         named
-    }
-}
-
-impl ConfiguredLocation {
-    /// What the Location attaches.
-    #[must_use]
-    pub fn attached(&self) -> Attached<'_> {
-        Attached {
-            prepare: &self.prepare,
-            transform: self.transform.as_deref(),
-            promote: self.promote.as_deref(),
-            demote: self.demote.as_deref(),
-            debatch: self.debatch.as_deref(),
-        }
     }
 }
 

@@ -175,18 +175,16 @@ impl TryFrom<String> for StorageAddress {
 
     fn try_from(text: String) -> Result<Self, Self::Error> {
         let refused = |why: &str| format!("[storage] nodes: '{text}' {why}; write host:port");
-        let Some((host, port)) = text.rsplit_once(':') else {
-            return Err(refused("names no port"));
-        };
-        let host = host.strip_circumfix('[', ']').unwrap_or(host);
+        let host = net::authority::host_of(&text);
         if host.is_empty() || host.contains(char::is_whitespace) {
             return Err(refused("names no host"));
         }
         if host.contains(':') && !text.starts_with('[') {
             return Err(refused("is an IPv6 address out of brackets"));
         }
-        match port.parse::<u16>() {
-            Ok(port) if port > 0 => Ok(Self(text)),
+        match net::authority::parse(&text) {
+            Ok((_, None)) => Err(refused("names no port")),
+            Ok((_, Some(port))) if port > 0 => Ok(Self(text)),
             _ => Err(refused("names no port from 1 to 65535")),
         }
     }
