@@ -235,7 +235,7 @@ node's account, the machine's administrators (the superuser on Unix) and each
 account or group `admit` names, every caller the account the operating system
 says its process runs as — decided by the owner, 2026-10-19: *local callers
 are proven by the operating system*; a tcp connection over loopback is
-trusted for nothing and presents a certificate like any other (open problem
+trusted for nothing and presents a certificate like any other (problem
 35). A name in `admit` the system does not know is refused as the node
 starts. On Unix, where `admit` names anyone, the socket is `0660` and
 belongs to `group`, the node's own group where it is left out: the file

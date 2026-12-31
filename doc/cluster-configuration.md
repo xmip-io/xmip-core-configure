@@ -76,7 +76,7 @@ capabilities = ["approval-module", "firewall-party-x"]
 ```
 
 The nodes are the file's in the order it first writes each, never their
-names' order (`cluster::nodes`, `roles`, `capabilities`; open problem 104):
+names' order (`cluster::nodes`, `roles`, `capabilities`; problem 104):
 a TOML table keeps no order of the file's, so the order is read from the
 document itself (`document::keys`).
 
