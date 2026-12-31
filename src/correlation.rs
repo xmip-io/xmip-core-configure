@@ -64,13 +64,13 @@ pub enum KeyWord {
     /// name a filter reads it by.
     Context(String),
     /// A Journey Context value: what the Journey itself carries.
-    Journey(JourneyValue),
+    Journey(XmipJourneyValue),
 }
 
 /// A Journey Context value a key may read, `journey:<name>` (the owner,
 /// 2026-10-27).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JourneyValue {
+pub enum XmipJourneyValue {
     /// The Message its Stream was received as, which every Journey born of
     /// one inbound Stream shares: `journey:origin`.
     Origin,
@@ -80,7 +80,7 @@ pub enum JourneyValue {
     Previous,
 }
 
-impl JourneyValue {
+impl XmipJourneyValue {
     /// Every one, in the order a person reads them.
     pub const ALL: [Self; 3] = [Self::Origin, Self::Subscription, Self::Previous];
 
@@ -99,7 +99,7 @@ impl KeyWord {
     /// The key word `text` is: a word that names an artifact
     /// (`receive-location`, `receive-port`, `work-process`,
     /// `send-port-group` or `send-port`), `journey:<name>` — a
-    /// [`JourneyValue`] — or `context:<name>` — or any name — a Message
+    /// [`XmipJourneyValue`] — or `context:<name>` — or any name — a Message
     /// Context value.
     ///
     /// # Errors
@@ -114,9 +114,11 @@ impl KeyWord {
             "send-port" => Self::SendPort,
             journey if journey.starts_with("journey:") => {
                 let name = &journey["journey:".len()..];
-                let value = JourneyValue::ALL.into_iter().find(|one| one.word() == name);
+                let value = XmipJourneyValue::ALL
+                    .into_iter()
+                    .find(|one| one.word() == name);
                 let Some(value) = value else {
-                    let known: Vec<String> = JourneyValue::ALL
+                    let known: Vec<String> = XmipJourneyValue::ALL
                         .iter()
                         .map(|one| format!("journey:{}", one.word()))
                         .collect();
@@ -322,7 +324,7 @@ mod tests {
 
     #[test]
     fn a_journey_context_value_is_origin_subscription_or_previous() {
-        for value in JourneyValue::ALL {
+        for value in XmipJourneyValue::ALL {
             let word = format!("journey:{}", value.word());
             assert_eq!(KeyWord::read(&word), Ok(KeyWord::Journey(value)));
             assert_eq!(KeyWord::Journey(value).shown(), word);
