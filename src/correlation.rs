@@ -28,12 +28,14 @@
 //! that names none goes one Stream at a time, keyed by its own name.
 
 mod crossing;
+mod declared;
 
 use expression::{JOURNEY, MESSAGE, Name, STREAM, Step};
 use serde::{Deserialize, Serialize};
 
 use crate::OnFailure;
 pub use crossing::crossing;
+pub(crate) use declared::undeclared;
 
 /// One Correlation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,14 +66,15 @@ pub enum KeyWord {
     /// What the Message or its Stream has, promoted properties among them,
     /// by the name a filter reads it by: `message.Client`.
     Context(String),
-    /// A Journey Context value: what the Journey itself carries.
+    /// A Journey Context value: what the Journey knows of itself, or what a
+    /// Subscription declares.
     Journey(XmipJourneyValue),
 }
 
 /// A Journey Context value a key may read, `journey.<name>` (the owner,
 /// 2026-10-27), and a Work Process with it (ADR-0046, amendment
 /// 2026-12-31).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum XmipJourneyValue {
     /// The Message its Stream was received as, which every Journey born of
     /// one inbound Stream shares: `journey.origin`.
@@ -84,10 +87,13 @@ pub enum XmipJourneyValue {
     SendPort,
     /// How many Journeys came before it in its chain: `journey.depth`.
     Depth,
+    /// A context property its Subscription declares (`route::JourneyProperties`),
+    /// by its name: `journey.Region`.
+    Property(String),
 }
 
 impl XmipJourneyValue {
-    /// Every one, in the order a person reads them.
+    /// Every one a Journey has of itself, in the order a person reads them.
     pub const ALL: [Self; 5] = [
         Self::Origin,
         Self::Subscription,
@@ -98,41 +104,38 @@ impl XmipJourneyValue {
 
     /// Its name after `journey.`.
     #[must_use]
-    pub const fn word(self) -> &'static str {
+    pub fn word(&self) -> &str {
         match self {
             Self::Origin => "origin",
             Self::Subscription => "subscription",
             Self::Previous => "previous",
             Self::SendPort => "send_port",
             Self::Depth => "depth",
+            Self::Property(name) => name,
         }
     }
 
     /// The name it is read by: `journey.origin`.
     #[must_use]
-    pub fn name(self) -> String {
+    pub fn name(&self) -> String {
         format!("{JOURNEY}.{}", self.word())
     }
 
     /// The value `name`, of the root `journey`, reads.
     ///
     /// # Errors
-    /// The Journey carries none such, the ones there are said.
+    /// It is not one word after `journey.`; what there is, is said.
     pub fn read(name: &Name) -> Result<Self, String> {
-        let word = match name.steps() {
-            [Step::Property(word)] => word.as_str(),
-            _ => "",
+        let [Step::Property(word)] = name.steps() else {
+            let known: Vec<String> = Self::ALL.iter().map(Self::name).collect();
+            return Err(format!(
+                "'{name}' names no Journey Context value; there are {}, and {JOURNEY}.<name> for \
+                 what a Subscription declares",
+                known.join(", ")
+            ));
         };
-        Self::ALL
-            .into_iter()
-            .find(|one| one.word() == word)
-            .ok_or_else(|| {
-                let known: Vec<String> = Self::ALL.into_iter().map(Self::name).collect();
-                format!(
-                    "'{name}' names no Journey Context value; there are {}",
-                    known.join(", ")
-                )
-            })
+        let own = Self::ALL.into_iter().find(|one| one.word() == word);
+        Ok(own.unwrap_or_else(|| Self::Property(word.clone())))
     }
 }
 
@@ -332,7 +335,7 @@ mod tests {
         let read: Sets = toml::from_str(
             "[[correlations]]\nname = \"PerClient\"\nkeys = [\"message.Client\"]\n\
              [[correlations]]\nname = \"PerClient\"\nkeys = []\n\
-             [[correlations]]\nname = \"Steps\"\nkeys = [\"journey.Step\"]\n\
+             [[correlations]]\nname = \"Steps\"\nkeys = [\"journey.Step.One\"]\n\
              on_failure = \"skip\"\n",
         )
         .expect("reads");
@@ -367,10 +370,22 @@ mod tests {
     fn a_journey_context_value_is_read_by_its_name_and_no_other() {
         for value in XmipJourneyValue::ALL {
             let word = value.name();
-            assert_eq!(KeyWord::read(&word), Ok(KeyWord::Journey(value)));
+            assert_eq!(KeyWord::read(&word), Ok(KeyWord::Journey(value.clone())));
             assert_eq!(KeyWord::Journey(value).shown(), word);
         }
-        let refused = KeyWord::read("journey.publisher").expect_err("no such value");
+        let words = XmipJourneyValue::ALL.map(|value| value.word().to_string());
+        assert_eq!(
+            words,
+            expression::JOURNEY_WORDS,
+            "no Subscription declares one"
+        );
+        let region = XmipJourneyValue::Property("Region".to_string());
+        assert_eq!(region.name(), "journey.Region");
+        assert_eq!(
+            KeyWord::read("journey.Region"),
+            Ok(KeyWord::Journey(region))
+        );
+        let refused = KeyWord::read("journey.Region.Code").expect_err("no such value");
         assert!(
             refused.contains("journey.origin, journey.subscription, journey.previous"),
             "{refused}"

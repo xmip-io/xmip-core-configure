@@ -20,8 +20,9 @@ use crate::section::SECTIONS;
 /// # Errors
 /// When the text is not TOML, the cluster declares no node `node`, the
 /// cluster's `[service]` names a `node_name`, the node's own names another
-/// than its key, either lists `nodes`, or two `[[xmip_applications]]` are of
-/// one name.
+/// than its key, either lists `nodes`, two `[[xmip_applications]]` are of
+/// one name, or a Correlation's key reads a context property of a Xmip Journey
+/// no Subscription declares.
 pub fn slice(cluster: &str, node: &str) -> Result<String, String> {
     Cluster::read(cluster)?.under_its_name()?.cut(node)
 }
@@ -99,6 +100,10 @@ impl Cluster {
             if !twice.is_empty() {
                 return Err(twice.join("\n"));
             }
+        }
+        let undeclared = crate::correlation::undeclared(&table);
+        if !undeclared.is_empty() {
+            return Err(undeclared.join("\n"));
         }
         let mut own = own.clone();
         own.remove(crate::execution::PRIORITY);

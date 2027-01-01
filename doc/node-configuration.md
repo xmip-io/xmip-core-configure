@@ -27,8 +27,8 @@ a different act:
 3. **Materialization** — the Xmip Service validates every declaration as the
    node starts and plans it into the execution tree, refusing what names a
    Module or Extension it cannot have, and its Xmip Host Services start it.
-4. **Execution** — a Subscription opens a Journey to it, and its Stages run,
-   wait and resume with their state in the Ledger (`runtime-model.md`
+4. **Execution** — a Xmip Journey to it is created when a Subscription matches a
+   Message, which is routing, and its Stages run, wait and resume with their state in the Ledger (`runtime-model.md`
    section 22).
 
 Declaration and the validation and planning of materialization are

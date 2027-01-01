@@ -87,7 +87,7 @@ From `module/platform/configure/src/application.rs` (`XmipApplication`) and
   a `name`, the `keys` that make a key — `receive-location`, `receive-port`,
   `work-process`, `send-port-group`, `send-port`, `journey.origin`,
   `journey.subscription`, `journey.previous`, `journey.send_port`,
-  `journey.depth`, or what the Xmip Message or its Xmip Stream has by the name a filter
+  `journey.depth`, a context property a Subscription adds, `journey.Region`, or what the Xmip Message or its Xmip Stream has by the name a filter
   reads it by, `message.Client`, — and `on_failure`, `block` where it says nothing, or `skip`.
 - **`[[xmip_applications.send_port_groups]]`**: Send Ports a Subscription
   reaches together: `name` and `send_ports`, the names of the Send Ports it
