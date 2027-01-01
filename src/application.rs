@@ -35,7 +35,7 @@
 //! [[xmip_applications.subscriptions]]
 //! id = "billing"
 //! destination = { send-port = "Billing" }
-//! filter = "MessageType = 'Order' and not Amount > 1000"
+//! filter = 'message.MessageType == "Order" && !(message.Amount > 1000)'
 //! ```
 
 use std::collections::BTreeSet;
@@ -322,12 +322,12 @@ send_ports = ["Billing", "Ledger"]
 [[subscriptions]]
 id = "billing"
 destination = { send-port = "Billing" }
-filter = "MessageType = 'Order' and not Amount > 1000"
+filter = 'message.MessageType == "Order" && !(message.Amount > 1000)'
 
 [[subscriptions]]
 id = "approval"
 destination = { work-process = "Approval" }
-filter = "MessageType = 'Order' and Amount > 1000"
+filter = 'message.MessageType == "Order" && message.Amount > 1000'
 "#;
 
     fn problems(source: &str) -> Vec<String> {
@@ -347,11 +347,16 @@ filter = "MessageType = 'Order' and Amount > 1000"
         );
         assert_eq!(
             document.subscriptions[1].filter.text(),
-            "MessageType = 'Order' and Amount > 1000"
+            "message.MessageType == \"Order\" && message.Amount > 1000"
         );
         assert_eq!(
-            document.subscriptions[1].filter.names(),
-            ["Amount", "MessageType"]
+            document.subscriptions[1]
+                .filter
+                .names()
+                .iter()
+                .map(|name| name.text())
+                .collect::<Vec<_>>(),
+            ["message.Amount", "message.MessageType"]
         );
         assert!(document.problems().is_empty(), "{:?}", document.problems());
     }
@@ -392,11 +397,11 @@ filter = "MessageType = 'Order' and Amount > 1000"
     #[test]
     fn a_filter_that_does_not_compile_refuses_the_application_as_it_loads() {
         for (broken, said) in [
-            ("Amount > 'x' + 1", "arithmetic"),
-            ("Amount == 1000", "equality is '='"),
-            ("Amount > 12.5", "decimal"),
+            ("message.Amount > \"x\" + 1", "arithmetic"),
+            ("message.Amount = 1000", "is written =="),
+            ("Amount > 1000", "message.Amount"),
         ] {
-            let source = ORDERS.replace("Amount > 1000\"", &format!("{broken}\""));
+            let source = ORDERS.replace("message.Amount > 1000'", &format!("{broken}'"));
             let refused = parse_application(&source).expect_err("refused");
 
             assert!(refused.contains(said), "{refused}");

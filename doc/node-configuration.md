@@ -1320,7 +1320,7 @@ The runtime builds its execution tree from what `bind` answers
 (`build_execution_tree`), and `xmip_start_v1` reads each bound Application
 from its section in the configuration. Each
 Subscription's filter — one line of Xmip's expression language, such as
-`filter = "MessageType = 'Order' and not Amount > 1000"` — is compiled as its
+`filter = 'message.MessageType == "Order" && !(message.Amount > 1000)'` — is compiled as its
 Application is read, so a node binding an Application whose filter does not
 compile is refused as it starts, not at its first Message (ADR-0066).
 

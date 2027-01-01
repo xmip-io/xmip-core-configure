@@ -52,7 +52,7 @@ mod tests {
     const ORDERS: &str = "[[xmip_applications]]\nname = \"Orders\"\n\n\
         [[xmip_applications.subscriptions]]\nid = \"billing\"\n\
         destination = { send-port = \"Billing\" }\n\
-        filter = \"MessageType = 'Order'\" # the finance system's\n\n\
+        filter = 'message.MessageType == \"Order\"' # the finance system's\n\n\
         [[xmip_applications.subscriptions]]\nid = \"archive\"\n\
         destination = { send-port = \"Archive\" }\nfilter = \"true\"\n\n\
         [[xmip_applications]]\nname = \"Invoices\"\n\n\

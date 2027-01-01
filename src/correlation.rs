@@ -13,7 +13,7 @@
 //! ```toml
 //! [[correlations]]
 //! name = "PerClient"
-//! keys = ["context:Client"]     # the values work is spread over, in order
+//! keys = ["message.Client"]     # the values work is spread over, in order
 //! on_failure = "block"          # or "skip"; block where it says nothing
 //!
 //! [[xmip_applications.receive_locations]]
@@ -29,6 +29,7 @@
 
 mod crossing;
 
+use expression::{JOURNEY, MESSAGE, Name, STREAM, Step};
 use serde::{Deserialize, Serialize};
 
 use crate::OnFailure;
@@ -60,50 +61,91 @@ pub enum KeyWord {
     SendPortGroup,
     /// The Send Port it is bound for.
     SendPort,
-    /// A Message Context value, promoted properties among them, by the
-    /// name a filter reads it by.
+    /// What the Message or its Stream has, promoted properties among them,
+    /// by the name a filter reads it by: `message.Client`.
     Context(String),
     /// A Journey Context value: what the Journey itself carries.
     Journey(XmipJourneyValue),
 }
 
-/// A Journey Context value a key may read, `journey:<name>` (the owner,
-/// 2026-10-27).
+/// A Journey Context value a key may read, `journey.<name>` (the owner,
+/// 2026-10-27), and a Work Process with it (ADR-0046, amendment
+/// 2026-12-31).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum XmipJourneyValue {
     /// The Message its Stream was received as, which every Journey born of
-    /// one inbound Stream shares: `journey:origin`.
+    /// one inbound Stream shares: `journey.origin`.
     Origin,
-    /// The Subscription that opened it: `journey:subscription`.
+    /// The Subscription that opened it: `journey.subscription`.
     Subscription,
-    /// The Journey it came from: `journey:previous`.
+    /// The Journey it came from: `journey.previous`.
     Previous,
+    /// The Send Port it is bound for: `journey.send_port`.
+    SendPort,
+    /// How many Journeys came before it in its chain: `journey.depth`.
+    Depth,
 }
 
 impl XmipJourneyValue {
     /// Every one, in the order a person reads them.
-    pub const ALL: [Self; 3] = [Self::Origin, Self::Subscription, Self::Previous];
+    pub const ALL: [Self; 5] = [
+        Self::Origin,
+        Self::Subscription,
+        Self::Previous,
+        Self::SendPort,
+        Self::Depth,
+    ];
 
-    /// Its name after `journey:`.
+    /// Its name after `journey.`.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
             Self::Origin => "origin",
             Self::Subscription => "subscription",
             Self::Previous => "previous",
+            Self::SendPort => "send_port",
+            Self::Depth => "depth",
         }
+    }
+
+    /// The name it is read by: `journey.origin`.
+    #[must_use]
+    pub fn name(self) -> String {
+        format!("{JOURNEY}.{}", self.word())
+    }
+
+    /// The value `name`, of the root `journey`, reads.
+    ///
+    /// # Errors
+    /// The Journey carries none such, the ones there are said.
+    pub fn read(name: &Name) -> Result<Self, String> {
+        let word = match name.steps() {
+            [Step::Property(word)] => word.as_str(),
+            _ => "",
+        };
+        Self::ALL
+            .into_iter()
+            .find(|one| one.word() == word)
+            .ok_or_else(|| {
+                let known: Vec<String> = Self::ALL.into_iter().map(Self::name).collect();
+                format!(
+                    "'{name}' names no Journey Context value; there are {}",
+                    known.join(", ")
+                )
+            })
     }
 }
 
 impl KeyWord {
     /// The key word `text` is: a word that names an artifact
     /// (`receive-location`, `receive-port`, `work-process`,
-    /// `send-port-group` or `send-port`), `journey:<name>` — a
-    /// [`XmipJourneyValue`] — or `context:<name>` — or any name — a Message
-    /// Context value.
+    /// `send-port-group` or `send-port`), or a name as a filter reads one:
+    /// `message.<property>`, `stream.<property>` or `journey.<value>`, a
+    /// [`XmipJourneyValue`].
     ///
     /// # Errors
-    /// It is empty, or names a Journey Context value there is none of.
+    /// It is empty, no name, or names what neither the Message, its Stream
+    /// nor the Journey has.
     pub fn read(text: &str) -> Result<Self, String> {
         Ok(match text.trim() {
             "" => return Err("a Correlation's key is empty".to_string()),
@@ -112,24 +154,20 @@ impl KeyWord {
             "work-process" => Self::WorkProcess,
             "send-port-group" => Self::SendPortGroup,
             "send-port" => Self::SendPort,
-            journey if journey.starts_with("journey:") => {
-                let name = &journey["journey:".len()..];
-                let value = XmipJourneyValue::ALL
-                    .into_iter()
-                    .find(|one| one.word() == name);
-                let Some(value) = value else {
-                    let known: Vec<String> = XmipJourneyValue::ALL
-                        .iter()
-                        .map(|one| format!("journey:{}", one.word()))
-                        .collect();
-                    return Err(format!(
-                        "'{journey}' names no Journey Context value; there are {}",
-                        known.join(", ")
-                    ));
-                };
-                Self::Journey(value)
+            text => {
+                let name = Name::parse(text).map_err(|refused| refused.message)?;
+                match name.root() {
+                    JOURNEY => Self::Journey(XmipJourneyValue::read(&name)?),
+                    MESSAGE | STREAM => Self::Context(name.text().to_string()),
+                    _ => {
+                        return Err(format!(
+                            "'{name}' is no key: a key is a `message`, `stream` or `journey` \
+                             name, as `message.Client`, or the word of an artifact, as \
+                             `receive-location`"
+                        ));
+                    }
+                }
             }
-            name => Self::Context(name.strip_prefix("context:").unwrap_or(name).to_string()),
         })
     }
 
@@ -152,7 +190,7 @@ impl KeyWord {
             Self::SendPortGroup => "Send Port Group".to_string(),
             Self::SendPort => "Send Port".to_string(),
             Self::Context(name) => name.clone(),
-            Self::Journey(value) => format!("journey:{}", value.word()),
+            Self::Journey(value) => value.name(),
         }
     }
 }
@@ -292,9 +330,9 @@ mod tests {
     #[test]
     fn a_set_reads_its_keys_and_an_undeclared_or_broken_one_is_refused_in_words() {
         let read: Sets = toml::from_str(
-            "[[correlations]]\nname = \"PerClient\"\nkeys = [\"context:Client\"]\n\
+            "[[correlations]]\nname = \"PerClient\"\nkeys = [\"message.Client\"]\n\
              [[correlations]]\nname = \"PerClient\"\nkeys = []\n\
-             [[correlations]]\nname = \"Steps\"\nkeys = [\"journey:Step\"]\n\
+             [[correlations]]\nname = \"Steps\"\nkeys = [\"journey.Step\"]\n\
              on_failure = \"skip\"\n",
         )
         .expect("reads");
@@ -315,23 +353,26 @@ mod tests {
             );
         }
         assert_eq!(
-            KeyWord::read("context:Client"),
-            Ok(KeyWord::Context("Client".into()))
+            KeyWord::read("message.Client"),
+            Ok(KeyWord::Context("message.Client".into()))
         );
+        for no_key in ["Client", "context:Client", "workprocess.Client", ""] {
+            KeyWord::read(no_key).expect_err(no_key);
+        }
         assert_eq!(KeyWord::read("send-port"), Ok(KeyWord::SendPort));
         assert_eq!(KeyWord::read("send-port-group"), Ok(KeyWord::SendPortGroup));
     }
 
     #[test]
-    fn a_journey_context_value_is_origin_subscription_or_previous() {
+    fn a_journey_context_value_is_read_by_its_name_and_no_other() {
         for value in XmipJourneyValue::ALL {
-            let word = format!("journey:{}", value.word());
+            let word = value.name();
             assert_eq!(KeyWord::read(&word), Ok(KeyWord::Journey(value)));
             assert_eq!(KeyWord::Journey(value).shown(), word);
         }
-        let refused = KeyWord::read("journey:depth").expect_err("no such value");
+        let refused = KeyWord::read("journey.publisher").expect_err("no such value");
         assert!(
-            refused.contains("journey:origin, journey:subscription, journey:previous"),
+            refused.contains("journey.origin, journey.subscription, journey.previous"),
             "{refused}"
         );
     }

@@ -85,9 +85,10 @@ From `module/platform/configure/src/application.rs` (`XmipApplication`) and
   (`encoding.rs`; ADR-0038, amendment 2026-12-29).
 - **`[[correlations]]`**, once for the cluster, beside the Applications:
   a `name`, the `keys` that make a key — `receive-location`, `receive-port`,
-  `work-process`, `send-port-group`, `send-port`, `journey:origin`,
-  `journey:subscription`, `journey:previous` or a Message Context value by
-  the name a filter reads it by — and `on_failure`, `block` where it says nothing, or `skip`.
+  `work-process`, `send-port-group`, `send-port`, `journey.origin`,
+  `journey.subscription`, `journey.previous`, `journey.send_port`,
+  `journey.depth`, or what the Xmip Message or its Xmip Stream has by the name a filter
+  reads it by, `message.Client`, — and `on_failure`, `block` where it says nothing, or `skip`.
 - **`[[xmip_applications.send_port_groups]]`**: Send Ports a Subscription
   reaches together: `name` and `send_ports`, the names of the Send Ports it
   holds; and `correlation`, the cluster's set its deliveries pass it by:
@@ -102,11 +103,12 @@ From `module/platform/configure/src/application.rs` (`XmipApplication`) and
   offered to. Each is `route`'s own Subscription, not a copy of it: an `id`;
   a `destination`, one of `{ work-process = "…" }`, `{ send-port = "…" }` or
   `{ send-group = "…" }`; and a `filter`, one line of Xmip's expression
-  language (`xmip-core-expression`, ADR-0066): names with the
-  prefix of the route technology that reads them (ADR-0046), text in single
-  quotes, integers and `true`/`false`; `=`, `<>`, `<`, `<=`, `>`, `>=`,
-  `[not] like`, `[not] in (…)`, `exists`; `and`, `or`, `not`; `||`,
-  arithmetic and `coalesce`. `"true"` is everything published. The filter is
+  language (`xmip-core-expression`, ADR-0066), as Rust writes it: what the
+  Xmip Message has, `message.Amount`, and what its Xmip Stream had,
+  `stream.file.name`, compared with text in double quotes, numbers and
+  `true`/`false`. A Xmip Subscription's filter reads no `journey`: the Xmip Journey is
+  opened once the filter has matched. In TOML single quotes around the line
+  leave its double quotes as they are. `"true"` is everything published. The filter is
   compiled as the Application is read: one that does not parse, or compares
   a value with the wrong kind, refuses the Application, and so the node
   that binds it as it starts.
@@ -155,12 +157,12 @@ send_ports = ["Billing", "Ledger"]
 [[xmip_applications.subscriptions]]
 id = "large-orders"
 destination = { work-process = "Approval" }
-filter = "MessageType = 'Order' and Amount > 1000"
+filter = 'message.MessageType == "Order" && message.Amount > 1000'
 
 [[xmip_applications.subscriptions]]
 id = "orders"
 destination = { send-group = "Books" }
-filter = "MessageType = 'Order' and not Amount > 1000"
+filter = 'message.MessageType == "Order" && !(message.Amount > 1000)'
 ```
 
 A value that is not there is *unknown*, never a silent false: an order with
@@ -214,10 +216,11 @@ Route view:
 - **A filter** (`src/design/filter.rs`): its line and its rows — a view of the
   compiled expression, never a second grammar. A row is a property (the
   left side, in the language, usually a name), an operator (the language's
-  own: `=`, `<>`, `<`, `<=`, `>`, `>=`, `like`, `not like`, `in`,
-  `not in`, `exists`) and a value with the kind it is read as (`text`,
-  `integer`, `boolean`, or `expression` for a value written in the
-  language, such as another name or the list an `in` holds), gathered in
+  own: `==`, `!=`, `<`, `<=`, `>`, `>=`, `starts_with`, `ends_with`,
+  `contains`, `matches!`, `is_some`, `is_none`) and a value with the kind it
+  is read as (`text`, `integer`, `decimal`, `boolean`, or `expression` for a
+  value written in the language, such as another name or what a `matches!` is
+  one of), gathered in
   `and` and `or` groups with `not` around any part. The designer writes a
   filter only when it edits one, in the canonical form, which reads back
   to the same rows and writes again byte for byte; a line written by hand

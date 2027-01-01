@@ -107,7 +107,7 @@ name = "Billing"
 [[xmip_applications.subscriptions]]
 id = "billing"
 destination = { send-port = "Billing" }
-filter = "MessageType = 'Order'"
+filter = 'message.MessageType == "Order"'
 
 [[nodes.<node>.applications]]             # the binding
 name = "Orders"
@@ -149,7 +149,7 @@ name = "Out"
 [[xmip_applications.subscriptions]]
 id = "every-dropped-file"
 destination = { send-port = "Out" }
-filter = "xmip.transport.mechanism = 'circumstance'"
+filter = 'stream.transport.mechanism == "circumstance"'
 
 [nodes.<node>]
 roles = "receiving, work-processing, sending, storage"

@@ -55,9 +55,9 @@ fn every_gap_the_file_says_is_found() {
          [[xmip_applications.send_ports]]\nname = \"To B\"\nparty = \"Party-Q\"\n\
          [[xmip_applications.send_ports]]\nname = \"Unused\"\n\
          [[xmip_applications.subscriptions]]\nid = \"b\"\n\
-         destination = {{ send-port = \"To B\" }}\nfilter = \"MessageType = 'B'\"\n\
+         destination = {{ send-port = \"To B\" }}\nfilter = 'message.MessageType == \"B\"'\n\
          [[xmip_applications.subscriptions]]\nid = \"c\"\n\
-         destination = {{ send-port = \"To C\" }}\nfilter = \"MessageType = 'C'\"\n",
+         destination = {{ send-port = \"To C\" }}\nfilter = 'message.MessageType == \"C\"'\n",
         cluster.name
     );
     let connected = of(&text).expect("reads");

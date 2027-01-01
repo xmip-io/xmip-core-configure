@@ -464,7 +464,7 @@ mod tests {
 id = "Invoices"
 destination = { send-port = "To A" }
 requires = ["invoice"]
-filter = "MessageType = 'Invoice'"
+filter = 'message.MessageType == "Invoice"'
 "#,
         );
         let nodes = cluster::capabilities(&text).expect("declarations");

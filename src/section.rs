@@ -13,7 +13,7 @@
 //! [[xmip_applications.subscriptions]]
 //! id = "billing"
 //! destination = { send-port = "Billing" }
-//! filter = "MessageType = 'Order'"
+//! filter = 'message.MessageType == "Order"'
 //!
 //! [[applications]]          # the binding: the section of its name
 //! name = "Orders"

@@ -424,7 +424,7 @@ name = "Billing"
 [[xmip_applications.subscriptions]]
 id = "billing"
 destination = { send-port = "Billing" }
-filter = "MessageType = 'Order'"
+filter = 'message.MessageType == "Order"'
 "#;
 
     /// The test cluster's node at `place`, binding Orders: the first node

@@ -47,7 +47,7 @@ pub(super) fn declared() -> Declarations {
 const DESIGN: &str = r#"
 [[correlations]]
 name = "orders"
-keys = ["journey:origin"]
+keys = ["journey.origin"]
 [[xmip_applications]]
 name = "Orders"
 depends_on = ["Shared"]
@@ -81,7 +81,7 @@ fn shared_designs_travel_once_and_reimport_is_empty() {
     assert!(import(&candidate.replace("In", "Changed"), &text, &declared()).is_err());
     assert!(
         import(
-            &candidate.replace("journey:origin", "changed"),
+            &candidate.replace("journey.origin", "changed"),
             &text,
             &declared()
         )
@@ -196,7 +196,7 @@ identities = [
 fn report_all_design_differences_without_overwriting() {
     let text = export(DESIGN, "Orders", &declared()).expect("export");
     let changed = DESIGN
-        .replace("journey:origin", "changed")
+        .replace("journey.origin", "changed")
         .replace("In\"", "New\"");
     let report = import(&changed, &text, &declared()).expect_err("conflicting changes");
     assert!(report.contains("receive_ports changed"), "{report}");
