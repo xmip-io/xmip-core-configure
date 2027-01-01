@@ -58,7 +58,7 @@ mod named;
 mod observed;
 mod sliced;
 
-pub use environment::{environment_file, environment_text};
+pub use environment::{environment_file, environment_text, environment_word, machine_family};
 pub use named::{cluster_name, slice_named};
 pub use sliced::{slice, slices};
 
@@ -67,6 +67,13 @@ pub const NODES: &str = "nodes";
 
 /// Where the cluster runs, which no node is given (ADR-0031, amendment 2026-11-25).
 pub const ENVIRONMENT: &str = "environment";
+
+/// The key of `[environment]` naming the machine that is the domain's
+/// controller and the network's name server.
+pub const DOMAIN_CONTROLLER: &str = "domain_controller";
+
+/// The key of `[environment]` naming the machine that is the network's way out.
+pub const GATEWAY: &str = "gateway";
 
 /// The names of the nodes the cluster's file `cluster` declares, in the
 /// file's order.
