@@ -1007,10 +1007,11 @@ Port and Location may configure — Prepare, Contract with `validate`,
 Transform, and Promote on receive or Demote on send — the Location in its
 Party's or endpoint's format, the Port in its one format (ADR-0031,
 amendment 2026-10-05; `runtime-model.md` section 20 has the keys). A node
-built with `receive-contracts` validates bounded Messages at a Receive
-Location and its Port
+validates bounded Messages at a Receive Location and its Port, with the
+Contract technologies its site names
 ([built, in the assembled service](../../../../doc/architecture/estate-map.md#arrival-validation)).
-It still refuses to start where a Contract would decode without validating,
+It refuses to start where a step names a technology the node was not built
+with, where a Contract would decode without validating,
 on a Location that takes large Messages, and on a Send Location.
 
 ## Compiled units: Prepare, Promote, Demote, Transformation and a flow
